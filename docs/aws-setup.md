@@ -32,6 +32,7 @@ Only objects under `uploads/` trigger the Lambda.
   "layer": "base",
   "warmth": 1,
   "formality": "formal",
+  "matchedLabel": "Evening Dress",
   "colors": [{ "name": "pink", "hex": "#e8c4c8", "percent": 62 }],
   "labels": ["Clothing", "Dress", "Evening Dress", "Formal Wear"],
   "createdAt": "2026-12-17T12:20:00+00:00"
@@ -40,6 +41,16 @@ Only objects under `uploads/` trigger the Lambda.
 
 `layer` is one of `base`, `mid`, `outer`, `bottom`, `footwear`, `accessory`, `unknown`.
 `warmth` runs from 1 (light) to 5 (very warm).
+`matchedLabel` is the Rekognition label that decided the category (useful for debugging).
+
+## How tagging picks a category
+
+1. Every Rekognition label and alias is mapped to its confidence.
+2. Each rule in `ITEM_RULES` whose label is present gets that confidence as its score.
+   Footwear and accessories lose 15 points, so a shirt photo with shoes in it stays a shirt.
+3. The highest score wins. A more specific rule (earlier in the list) wins if it is
+   within 1 point, so "Evening Dress" beats "Dress".
+4. "Formal Wear", "Tuxedo", "Evening Dress" or "Gown" at 85 %+ sets formality to formal.
 
 ## Deploying `tagItem`
 
