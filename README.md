@@ -1,1 +1,95 @@
-# Winter-Wardrobe
+# Winter Wardrobe
+
+Photograph the clothes you own once, and get warm, good-looking winter outfits
+for today's weather, your occasion and your style.
+
+Built for **Winter Hacks** (WeMakeDevs × AWS).
+
+## The problem
+
+Winter dressing is a layering puzzle. A thin shirt and a heavy coat don't make a
+good outfit for a 10 °C evening, and most fashion apps ignore temperature
+completely. Winter Wardrobe works from what you already own, checks the weather,
+and builds layered outfits (base → mid → outer) that are warm enough, match in
+colour, and suit the occasion, with a short reason for each pick.
+
+## The hard part
+
+Building outfits that satisfy hard constraints (enough warmth for tonight's
+temperature, layers that go over each other, colours that work together, right
+formality for the occasion) from an incomplete wardrobe, and explaining why.
+Rules filter the valid combinations first; ranking and explanations come after.
+
+## Architecture
+
+```
+Browser (React, Amplify Hosting)
+   │  upload photo
+   ▼
+Amazon S3  uploads/<userId>/<file>
+   │  object-created trigger
+   ▼
+AWS Lambda  tagItem ──► Amazon Rekognition (labels + dominant colours)
+   │
+   ▼
+Amazon DynamoDB  WardrobeItems
+   ▲
+   │  read wardrobe + profile
+AWS Lambda  getOutfits ──► weather API (Open-Meteo)
+   ▲
+   │  GET /outfits
+Amazon API Gateway
+```
+
+## AWS services
+
+| Service | Role |
+|---|---|
+| Amazon S3 | Stores clothing photos |
+| Amazon Rekognition | Detects the item type and dominant colours from each photo |
+| AWS Lambda | Tagging pipeline and outfit engine |
+| Amazon DynamoDB | Wardrobe items and user profiles |
+| Amazon API Gateway | HTTP API for the frontend |
+| AWS Amplify Hosting | Hosts the web app |
+| Amazon Cognito | Sign-in (planned) |
+
+## Status
+
+- [x] Photo upload to S3 triggers automatic tagging (Rekognition → DynamoDB)
+- [ ] Outfit engine with layering and warmth rules
+- [ ] Weather lookup by city
+- [ ] API Gateway endpoints
+- [ ] Web app: upload, wardrobe grid, profile, outfit collage
+- [ ] Demo video and writeup
+
+Progress is tracked in [Issues](https://github.com/veen-does-code/Winter-Wardrobe/issues).
+
+## Repository layout
+
+```
+backend/
+  tag_item/          Lambda: S3 photo → Rekognition → DynamoDB
+docs/
+  aws-setup.md       How every AWS resource is configured
+```
+
+## Setup
+
+See [docs/aws-setup.md](docs/aws-setup.md).
+
+## Branches
+
+| Branch | Purpose |
+|---|---|
+| `main` | Always working, demo-ready |
+| `feature/*` | One branch per feature or issue, merged into `main` by pull request |
+| `docs/*` | Writeup, README and submission material |
+
+## AI tools used
+
+Claude (Anthropic) was used for planning, AWS setup guidance and code drafting.
+All code was reviewed, deployed and tested by the author.
+
+## License
+
+MIT
