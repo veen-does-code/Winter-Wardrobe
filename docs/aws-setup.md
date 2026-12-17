@@ -11,6 +11,8 @@ AWS Free plan locks new projects to a single region, so keep every resource ther
 | DynamoDB | `WardrobeItems` | Partition key `userId` (String), sort key `itemId` (String), on-demand capacity |
 | Lambda | `tagItem` | Python, timeout 30 s, env `TABLE_NAME=WardrobeItems`, code in `backend/tag_item/` |
 | Lambda trigger | S3 → `tagItem` | All object create events, prefix `uploads/` |
+| Lambda | `getOutfits` | Python, timeout 15 s, env `TABLE_NAME=WardrobeItems`, code in `backend/get_outfits/` |
+| IAM | `getOutfits` execution role | `AmazonDynamoDBReadOnlyAccess` |
 | IAM | `tagItem` execution role | `AmazonRekognitionReadOnlyAccess`, `AmazonS3ReadOnlyAccess`, `AmazonDynamoDBFullAccess` (to be tightened, see issues) |
 
 ## S3 key layout
@@ -66,3 +68,22 @@ To test without uploading, create a console test event from
 Bedrock model calls (Claude Haiku 5.5, Nova Micro) return
 `Error 400: Operation not allowed` on the AWS Free plan account. Image tagging uses
 Amazon Rekognition instead, which works on the Free plan. A support case is open.
+
+## Outfit engine (`getOutfits`)
+
+Input (test event or API query string): `userId` (required), `city`, `occasion`
+(`casual`, `college`, `office`, `wedding`, `night out`, `trek`), `undertone`
+(`warm`, `cool`, `neutral`), and `tempC` to override the weather for demos.
+
+1. **Weather:** Open-Meteo (free, no key) gives the coldest "feels like"
+   temperature over the next 12 hours. If the call fails, 15 °C is used.
+2. **Target warmth:** `(25 - feelsLike) / 2.5`. 0 at 25 °C, 4 at 15 °C, 8 at 5 °C.
+3. **Valid outfits:** a base layer, a bottom (unless it's a dress), footwear,
+   optional mid/outer layers, and up to two accessories below 15 °C. Upper-body
+   warmth must be between target − 1 and target + 4. Items must suit the occasion
+   (footwear and accessories are judged loosely).
+4. **Ranking:** closeness to slightly above the target, colour harmony (neutrals
+   plus at most one accent, or a complementary pair), occasion fit, undertone
+   colours near the face, and boots when it's below 10 °C.
+5. **Top 3:** picked so they don't repeat the same main pieces, each with a short
+   explanation.

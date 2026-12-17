@@ -1,0 +1,333 @@
+"""getOutfits Lambda
+
+Reads a user's wardrobe from DynamoDB, looks up the weather for their city,
+and returns the 3 best layered outfits with a short explanation each.
+
+How it works ("the hard part"):
+  1. Rules decide what is a valid outfit: a base layer, a bottom (unless it's
+     a dress), footwear, enough warmth for the coldest "feels like"
+     temperature in the next 12 hours (but not far too much), and items
+     that suit the occasion.
+  2. Valid outfits are ranked by warmth fit, colour harmony, occasion fit
+     and undertone.
+  3. The top 3 are picked so they don't repeat the same main pieces.
+
+Input (Lambda test event, or API Gateway query string):
+  userId      required
+  city        e.g. "Delhi" (default "Delhi")
+  occasion    casual | college | office | wedding | night out | trek
+  undertone   warm | cool | neutral (optional)
+  tempC       optional override for the temperature (handy for demos)
+
+Environment variables:
+  TABLE_NAME  DynamoDB table name (default: WardrobeItems)
+"""
+
+import itertools
+import json
+import os
+import urllib.parse
+import urllib.request
+from decimal import Decimal
+
+import boto3
+from boto3.dynamodb.conditions import Key
+
+dynamodb = boto3.resource("dynamodb")
+table = dynamodb.Table(os.environ.get("TABLE_NAME", "WardrobeItems"))
+
+DEFAULT_CITY = "Delhi"
+FALLBACK_TEMP_C = 15.0
+TOP_N = 3
+ACCESSORY_MAX_FEELS_C = 15.0  # no scarves or beanies above this
+
+DISPLAY = {"tshirt": "t-shirt", "sweatshirt": "sweatshirt", "sneakers": "sneakers"}
+
+
+def nice(category):
+    return DISPLAY.get(category, category)
+
+# Which item formalities suit each occasion.
+OCCASIONS = {
+    "casual":    {"casual", "smart"},
+    "college":   {"casual", "smart"},
+    "office":    {"smart", "formal"},
+    "wedding":   {"formal", "ethnic", "smart"},
+    "night out": {"smart", "casual", "formal"},
+    "trek":      {"casual"},
+}
+# Footwear and accessories are judged more loosely.
+LOOSE_LAYERS = {"footwear", "accessory"}
+
+NEUTRALS = {"black", "white", "gray", "grey", "brown", "beige", "navy", "cream"}
+WARM_COLOURS = {"brown", "orange", "red", "yellow", "beige", "cream", "green"}
+COOL_COLOURS = {"blue", "purple", "pink", "gray", "grey", "navy", "white", "black"}
+COMPLEMENTS = {frozenset(p) for p in [("blue", "orange"), ("red", "green"),
+                                      ("purple", "yellow"), ("blue", "brown"),
+                                      ("pink", "green"), ("navy", "yellow")]}
+
+
+# --------------------------------------------------------------------------
+# Weather
+# --------------------------------------------------------------------------
+
+def _get_json(url, timeout=4):
+    with urllib.request.urlopen(url, timeout=timeout) as r:
+        return json.loads(r.read().decode())
+
+
+def get_weather(city):
+    """Current temperature and the coldest 'feels like' in the next 12 h.
+
+    Uses Open-Meteo (free, no key). Falls back to FALLBACK_TEMP_C on error.
+    """
+    try:
+        geo = _get_json("https://geocoding-api.open-meteo.com/v1/search?" +
+                        urllib.parse.urlencode({"name": city, "count": 1}))
+        place = geo["results"][0]
+        q = urllib.parse.urlencode({
+            "latitude": place["latitude"], "longitude": place["longitude"],
+            "current": "temperature_2m,apparent_temperature",
+            "hourly": "apparent_temperature",
+            "forecast_hours": 12, "timezone": "auto",
+        })
+        wx = _get_json("https://api.open-meteo.com/v1/forecast?" + q)
+        now = wx["current"]["temperature_2m"]
+        feels = wx["hourly"]["apparent_temperature"] + [wx["current"]["apparent_temperature"]]
+        return {"city": place["name"], "tempC": round(now, 1),
+                "feelsLikeMinC": round(min(feels), 1), "source": "open-meteo"}
+    except Exception as e:  # network, bad city, API change
+        print(f"weather lookup failed for {city!r}: {e}")
+        return {"city": city, "tempC": FALLBACK_TEMP_C,
+                "feelsLikeMinC": FALLBACK_TEMP_C, "source": "fallback"}
+
+
+# --------------------------------------------------------------------------
+# Rules and scoring
+# --------------------------------------------------------------------------
+
+def target_warmth(feels_c):
+    """Upper-body warmth needed: 0 at 25 °C, 4 at 15 °C, 8 at 5 °C, 12 at -5 °C."""
+    return max(0.0, (25.0 - feels_c) / 2.5)
+
+
+def upper_warmth(outfit):
+    """Warmth of everything above the waist plus accessories."""
+    return sum(i["warmth"] for i in outfit
+               if i["layer"] in {"base", "mid", "outer", "accessory"})
+
+
+def colour(item):
+    cols = item.get("colors") or []
+    return (cols[0].get("name") or "unknown").lower() if cols else "unknown"
+
+
+def colour_score(outfit):
+    brights = {colour(i) for i in outfit
+               if colour(i) not in NEUTRALS and colour(i) != "unknown"}
+    if len(brights) <= 1:
+        return 2.0, "neutral" if not brights else "one-accent"
+    if len(brights) == 2:
+        if frozenset(brights) in COMPLEMENTS:
+            return 1.0, "complementary"
+        return 0.0, "two-colours"
+    return -2.0, "busy"
+
+
+def undertone_score(outfit, undertone):
+    if undertone not in {"warm", "cool"}:
+        return 0.0
+    good = WARM_COLOURS if undertone == "warm" else COOL_COLOURS
+    near_face = [i for i in outfit if i["layer"] in {"base", "mid", "outer", "accessory"}]
+    return 0.5 * sum(1 for i in near_face if colour(i) in good)
+
+
+def fits_occasion(item, allowed):
+    if item["layer"] in LOOSE_LAYERS:
+        return True
+    return item["formality"] in allowed
+
+
+def build_outfits(items, feels_c, occasion, undertone):
+    """Return (ranked valid outfits, reason if none)."""
+    allowed = OCCASIONS.get(occasion, OCCASIONS["casual"])
+    usable = [i for i in items if i["layer"] != "unknown" and fits_occasion(i, allowed)]
+    by = {layer: [i for i in usable if i["layer"] == layer]
+          for layer in ["base", "mid", "outer", "bottom", "footwear", "accessory"]}
+
+    if not by["base"]:
+        return [], f"No base layer (shirt, t-shirt or dress) suits a {occasion} occasion."
+
+    target = target_warmth(feels_c)
+    cold = feels_c < 10
+
+    acc_options = [()]
+    accessories = by["accessory"] if feels_c < ACCESSORY_MAX_FEELS_C else []
+    for r in range(1, min(2, len(accessories)) + 1):
+        acc_options += list(itertools.combinations(accessories, r))
+
+    results = []
+    for base in by["base"]:
+        bottoms = [None] if base["category"] == "dress" else (by["bottom"] or [None])
+        for bottom, mid, outer, shoes, acc in itertools.product(
+                bottoms, [None] + by["mid"], [None] + by["outer"],
+                by["footwear"] or [None], acc_options):
+            outfit = [x for x in (outer, mid, base, bottom, shoes) if x] + list(acc)
+            if base["category"] != "dress" and bottom is None:
+                continue
+            w = upper_warmth(outfit)
+            if w < target - 1 or w > target + 4:
+                continue  # too cold, or far too warm
+
+            warm_fit = -abs(w - (target + 1))  # aim slightly above target
+            c_score, c_kind = colour_score(outfit)
+            occ = sum(1 for i in outfit if i["formality"] in allowed
+                      and i["layer"] not in LOOSE_LAYERS) * 0.3
+            shoe_bonus = 1.0 if (cold and shoes and shoes["category"] == "boots") else 0.0
+            score = 2 * warm_fit + c_score + occ + undertone_score(outfit, undertone) + shoe_bonus
+            results.append({"items": outfit, "warmth": w, "score": round(score, 2),
+                            "colourKind": c_kind})
+
+    if not results:
+        warmest = sum(sorted([i["warmth"] for i in by["outer"]], reverse=True)[:1]
+                      + sorted([i["warmth"] for i in by["mid"]], reverse=True)[:1]
+                      + [max(i["warmth"] for i in by["base"])])
+        if warmest < target - 1:
+            return [], (f"It feels like {feels_c:.0f} °C. Your warmest layers aren't enough; "
+                        "add a sweater or a heavier jacket.")
+        return [], "No combination fits. Try another occasion or add more items."
+
+    results.sort(key=lambda o: o["score"], reverse=True)
+    return pick_diverse(results, TOP_N), None
+
+
+def main_ids(outfit):
+    return {i["itemId"] for i in outfit["items"] if i["layer"] in {"base", "mid", "outer", "bottom"}}
+
+
+def pick_diverse(ranked, n):
+    """Top outfits that differ in at least two main pieces."""
+    picked = []
+    for o in ranked:
+        if all(len(main_ids(o) & main_ids(p)) <= max(0, len(main_ids(o)) - 2) for p in picked):
+            picked.append(o)
+        if len(picked) == n:
+            break
+    for o in ranked:  # top up if the wardrobe is small
+        if len(picked) == n:
+            break
+        if o not in picked:
+            picked.append(o)
+    return picked
+
+
+def explain(outfit, feels_c, target, city, occasion):
+    names = {i["layer"]: nice(i["category"]) for i in outfit["items"]}
+    layers = [names[l] for l in ("base", "mid", "outer") if l in names]
+    parts = []
+    where = f"Feels like {feels_c:.0f} °C in {city}"
+    if len(layers) == 1:
+        parts.append(f"{where}, so a single {layers[0]} is enough.")
+    elif len(layers) == 2:
+        parts.append(f"{where}, so a {layers[0]} with a {layers[1]} on top.")
+    else:
+        parts.append(f"{where}, so three layers: {layers[0]}, {layers[1]} and a {layers[2]} on top.")
+    parts.append(f"Warmth {outfit['warmth']} vs about {target:.0f} needed.")
+    kind = outfit["colourKind"]
+    if kind == "neutral":
+        parts.append("All neutral colours, so everything goes together.")
+    elif kind == "one-accent":
+        accent = next(colour(i) for i in outfit["items"]
+                      if colour(i) not in NEUTRALS and colour(i) != "unknown")
+        parts.append(f"The {accent} piece is the one accent against neutrals.")
+    elif kind == "complementary":
+        parts.append("The two colours are complementary, so they pop without clashing.")
+    if feels_c < 10 and names.get("footwear") == "boots":
+        parts.append("Boots keep your feet warm.")
+    if "accessory" in names:
+        acc = [nice(i["category"]) for i in outfit["items"] if i["layer"] == "accessory"]
+        parts.append("Add the " + " and ".join(acc) + " for the cold evening.")
+    parts.append(f"Works for {occasion}.")
+    return " ".join(parts)
+
+
+# --------------------------------------------------------------------------
+# Data and handler
+# --------------------------------------------------------------------------
+
+def _plain(v):
+    if isinstance(v, Decimal):
+        return int(v) if v == v.to_integral_value() else float(v)
+    if isinstance(v, list):
+        return [_plain(x) for x in v]
+    if isinstance(v, dict):
+        return {k: _plain(x) for k, x in v.items()}
+    return v
+
+
+def load_items(user_id):
+    items, kwargs = [], {"KeyConditionExpression": Key("userId").eq(user_id)}
+    while True:
+        resp = table.query(**kwargs)
+        items += [_plain(i) for i in resp.get("Items", [])]
+        if "LastEvaluatedKey" not in resp:
+            return [i for i in items if "layer" in i]
+        kwargs["ExclusiveStartKey"] = resp["LastEvaluatedKey"]
+
+
+def _params(event):
+    p = dict(event.get("queryStringParameters") or {})
+    for k in ("userId", "city", "occasion", "undertone", "tempC"):
+        if k in event and k not in p:
+            p[k] = event[k]
+    return p
+
+
+def _response(code, body):
+    return {
+        "statusCode": code,
+        "headers": {"Content-Type": "application/json",
+                    "Access-Control-Allow-Origin": "*"},
+        "body": json.dumps(body),
+    }
+
+
+def lambda_handler(event, context):
+    p = _params(event or {})
+    user_id = p.get("userId")
+    if not user_id:
+        return _response(400, {"error": "userId is required"})
+    city = p.get("city") or DEFAULT_CITY
+    occasion = (p.get("occasion") or "casual").lower()
+    undertone = (p.get("undertone") or "").lower()
+
+    if p.get("tempC") not in (None, ""):
+        t = float(p["tempC"])
+        weather = {"city": city, "tempC": t, "feelsLikeMinC": t, "source": "override"}
+    else:
+        weather = get_weather(city)
+
+    feels = weather["feelsLikeMinC"]
+    target = target_warmth(feels)
+    items = load_items(user_id)
+    outfits, reason = build_outfits(items, feels, occasion, undertone)
+
+    out = []
+    for o in outfits:
+        out.append({
+            "items": [{k: i.get(k) for k in ("itemId", "category", "layer", "warmth",
+                                              "formality", "s3Key", "colors")}
+                      for i in o["items"]],
+            "warmth": o["warmth"],
+            "score": o["score"],
+            "explanation": explain(o, feels, target, weather["city"], occasion),
+        })
+
+    return _response(200, {
+        "weather": weather,
+        "occasion": occasion,
+        "targetWarmth": round(target, 1),
+        "itemCount": len(items),
+        "outfits": out,
+        "message": reason,
+    })
