@@ -1,0 +1,10 @@
+{
+  "Records": [
+    {
+      "s3": {
+        "bucket": { "name": "winter-wardrobe-naveen-2026" },
+        "object": { "key": "uploads/test/dress.jpg" }
+      }
+    }
+  ]
+}

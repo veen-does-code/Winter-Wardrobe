@@ -1,0 +1,35 @@
+# Secrets — never commit keys
+.env
+.env.*
+!.env.example
+*.pem
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Node / frontend
+node_modules/
+dist/
+build/
+.vite/
+
+# Amplify
+amplify/#current-cloud-backend/
+amplify/.config/local-*
+aws-exports.js
+amplifyconfiguration.json
+
+# Lambda packaging
+*.zip
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Local test photos
+sample-photos/
