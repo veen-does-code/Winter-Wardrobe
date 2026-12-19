@@ -1,0 +1,48 @@
+# API setup
+
+The web app talks to one **API Gateway HTTP API** with four routes:
+
+| Route | Lambda | What it does |
+|---|---|---|
+| `POST /upload-url` | `wardrobeApi` | Returns a presigned S3 PUT URL for `uploads/<userId>/<random>.jpg` |
+| `GET /items` | `wardrobeApi` | Lists the user's items, each with a temporary `imageUrl` |
+| `DELETE /items/{itemId}` | `wardrobeApi` | Deletes the item and its photo |
+| `GET /outfits` | `getOutfits` | Top 3 outfits for the weather and occasion |
+
+Every call takes `?userId=demo` (a fixed demo user until sign-in is added).
+
+## 1. `wardrobeApi` Lambda
+
+1. Lambda → **Create function** → `wardrobeApi`, Python.
+2. Paste `backend/wardrobe_api/lambda_function.py` → **Deploy**.
+3. Configuration → General configuration → timeout **10 s**.
+4. Environment variables: `TABLE_NAME=WardrobeItems`, `BUCKET_NAME=winter-wardrobe-naveen-2026`.
+5. Permissions → role → attach `AmazonS3FullAccess` and `AmazonDynamoDBFullAccess`
+   (broad for the hackathon; see issue #14).
+
+## 2. S3 CORS (lets the browser upload straight to S3)
+
+S3 → bucket → **Permissions** → **Cross-origin resource sharing (CORS)** → Edit →
+paste `backend/wardrobe_api/s3-cors.json` → Save.
+
+## 3. HTTP API
+
+1. API Gateway → **Create API** → **HTTP API** → Build.
+2. **Integrations:** add Lambda `wardrobeApi` and Lambda `getOutfits`. Name: `winter-wardrobe-api`.
+3. **Routes:**
+   - `POST /upload-url` → wardrobeApi
+   - `GET /items` → wardrobeApi
+   - `DELETE /items/{itemId}` → wardrobeApi
+   - `GET /outfits` → getOutfits
+4. **Stage:** `$default` with auto-deploy on.
+5. Create, then open **CORS** in the left menu → Configure:
+   - Access-Control-Allow-Origin: `*`
+   - Access-Control-Allow-Methods: `GET, POST, DELETE, OPTIONS`
+   - Access-Control-Allow-Headers: `content-type`
+   - Save.
+6. Copy the **Invoke URL** (looks like `https://abc123.execute-api.ap-southeast-2.amazonaws.com`).
+
+## 4. Test in the browser
+
+Open `<invoke URL>/items?userId=test`: you should see the test wardrobe as JSON.
+Open `<invoke URL>/outfits?userId=test&city=Delhi&occasion=casual`: three outfits.
