@@ -1,6 +1,7 @@
 // The item's photo, or a simple silhouette in its main colour when there
 // is no photo (sample data) or the photo fails to load.
 import { useState } from "react";
+import { displayColour } from "../colour.js";
 
 const SHAPES = {
   outer: "M26 4 L36 2 L40 14 L44 2 L54 4 L64 14 L68 58 L60 58 L58 24 L58 78 L22 78 L22 24 L20 58 L12 58 L16 14 Z M40 14 L40 78",
@@ -12,7 +13,7 @@ const SHAPES = {
 };
 
 export function mainColour(item) {
-  return item?.colors?.[0]?.hex || "#9AA5AE";
+  return displayColour(item);
 }
 
 export default function Garment({ item, className = "" }) {

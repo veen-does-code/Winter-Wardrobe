@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { deleteItem, listItems, uploadPhoto, usingSampleData } from "../api.js";
 import { LAYER_NAMES, LAYER_ORDER, categoryName } from "../labels.js";
 import Garment from "./Garment.jsx";
+import { displayColour } from "../colour.js";
 
 const ACCEPTED = ["image/jpeg", "image/png", "image/webp"];
 
@@ -137,7 +138,7 @@ export default function WardrobeView() {
                   <Warmth value={item.warmth || 0} />
                 </div>
                 <div className="tile__sub">
-                  <span className="swatch" style={{ background: item.colors?.[0]?.hex || "#9AA5AE" }} />
+                  <span className="swatch" style={{ background: displayColour(item) }} />
                   {item.colors?.[0]?.name || "colour unknown"}, {item.formality}
                 </div>
                 <button type="button" className="tile__remove" onClick={() => remove(item)} aria-label={`Remove ${item.category}`}>
