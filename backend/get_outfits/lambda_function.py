@@ -59,6 +59,14 @@ OCCASIONS = {
 # Footwear and accessories are judged more loosely.
 LOOSE_LAYERS = {"footwear", "accessory"}
 
+# Style compatibility ("would anyone actually wear this together?")
+LEVEL = {"casual": 0, "smart": 1, "ethnic": 1, "formal": 2}
+TAILORED = {"blazer", "suit"}                  # sharp outer layers
+SPORTY_MIDS = {"hoodie", "sweatshirt", "fleece"}
+CASUAL_SHOES = {"boots", "sneakers"}
+CLASH_PENALTY = 2.5                            # formal and casual pieces mixed
+ACCESSORY_ALWAYS_OK_BELOW_C = 5.0              # below this a scarf is never overkill
+
 NEUTRALS = {"black", "white", "gray", "grey", "brown", "beige", "navy", "cream"}
 WARM_COLOURS = {"brown", "orange", "red", "yellow", "beige", "cream", "green"}
 COOL_COLOURS = {"blue", "purple", "pink", "gray", "grey", "navy", "white", "black"}
@@ -142,10 +150,36 @@ def undertone_score(outfit, undertone):
     return 0.5 * sum(1 for i in near_face if colour(i) in good)
 
 
+# Knitwear goes over a shirt at the office or a wedding even when it's
+# tagged casual.
+SMART_KNITS = {"sweater", "cardigan", "vest"}
+
+
 def fits_occasion(item, allowed):
     if item["layer"] in LOOSE_LAYERS:
         return True
+    if item["category"] in SMART_KNITS and "smart" in allowed:
+        return True
     return item["formality"] in allowed
+
+
+def style_clash(outfit):
+    """Return (rejected, penalty) for pieces that don't belong together."""
+    cats = {i["layer"]: i["category"] for i in outfit}
+    outer = cats.get("outer")
+    if outer in TAILORED:
+        # A blazer or suit jacket is never worn with a hoodie, trainers,
+        # chunky boots, or a casual scarf/beanie.
+        if cats.get("mid") in SPORTY_MIDS:
+            return True, 0.0
+        if cats.get("footwear") in CASUAL_SHOES:
+            return True, 0.0
+        if any(i["layer"] == "accessory" for i in outfit):
+            return True, 0.0
+    levels = [LEVEL.get(i["formality"], 0) for i in outfit if i["layer"] != "accessory"]
+    if levels and max(levels) - min(levels) >= 2:
+        return False, CLASH_PENALTY
+    return False, 0.0
 
 
 def build_outfits(items, feels_c, occasion, undertone):
@@ -154,6 +188,10 @@ def build_outfits(items, feels_c, occasion, undertone):
     usable = [i for i in items if i["layer"] != "unknown" and fits_occasion(i, allowed)]
     by = {layer: [i for i in usable if i["layer"] == layer]
           for layer in ["base", "mid", "outer", "bottom", "footwear", "accessory"]}
+    # Prefer shoes that suit the occasion; fall back to any shoes.
+    fitting_shoes = [i for i in by["footwear"] if i["formality"] in allowed]
+    if fitting_shoes:
+        by["footwear"] = fitting_shoes
 
     if not by["base"]:
         return [], f"No base layer (shirt, t-shirt or dress) suits a {occasion} occasion."
@@ -172,19 +210,28 @@ def build_outfits(items, feels_c, occasion, undertone):
         for bottom, mid, outer, shoes, acc in itertools.product(
                 bottoms, [None] + by["mid"], [None] + by["outer"],
                 by["footwear"] or [None], acc_options):
-            outfit = [x for x in (outer, mid, base, bottom, shoes) if x] + list(acc)
+            core = [x for x in (outer, mid, base, bottom, shoes) if x]
+            outfit = core + list(acc)
             if base["category"] != "dress" and bottom is None:
                 continue
             w = upper_warmth(outfit)
             if w < target - 1 or w > target + 4:
                 continue  # too cold, or far too warm
+            # Accessories only when the outfit needs the extra warmth
+            # (or it's properly cold), never as padding.
+            if acc and upper_warmth(core) >= target - 1 and feels_c >= ACCESSORY_ALWAYS_OK_BELOW_C:
+                continue
+            rejected, clash = style_clash(outfit)
+            if rejected:
+                continue
 
             warm_fit = -abs(w - (target + 1))  # aim slightly above target
             c_score, c_kind = colour_score(outfit)
             occ = sum(1 for i in outfit if i["formality"] in allowed
                       and i["layer"] not in LOOSE_LAYERS) * 0.3
             shoe_bonus = 1.0 if (cold and shoes and shoes["category"] == "boots") else 0.0
-            score = 2 * warm_fit + c_score + occ + undertone_score(outfit, undertone) + shoe_bonus
+            score = (2 * warm_fit + c_score + occ + undertone_score(outfit, undertone)
+                     + shoe_bonus - clash)
             results.append({"items": outfit, "warmth": w, "score": round(score, 2),
                             "colourKind": c_kind})
 
@@ -246,7 +293,12 @@ def explain(outfit, feels_c, target, city, occasion):
         parts.append("Boots keep your feet warm.")
     if "accessory" in names:
         acc = [nice(i["category"]) for i in outfit["items"] if i["layer"] == "accessory"]
-        parts.append("Add the " + " and ".join(acc) + " for the cold evening.")
+        verb = "adds" if len(acc) == 1 else "add"
+        core = [i for i in outfit["items"] if i["layer"] != "accessory"]
+        if upper_warmth(core) < target - 1:
+            parts.append("The " + " and ".join(acc) + f" {verb} the last bit of warmth you need.")
+        else:
+            parts.append("The " + " and ".join(acc) + f" {verb} extra cover for the cold.")
     parts.append(f"Works for {occasion}.")
     return " ".join(parts)
 

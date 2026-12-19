@@ -85,5 +85,10 @@ Input (test event or API query string): `userId` (required), `city`, `occasion`
 4. **Ranking:** closeness to slightly above the target, colour harmony (neutrals
    plus at most one accent, or a complementary pair), occasion fit, undertone
    colours near the face, and boots when it's below 10 °C.
-5. **Top 3:** picked so they don't repeat the same main pieces, each with a short
+5. **Style rules:** a blazer or suit jacket is never paired with a hoodie,
+   boots, trainers or a scarf; mixing formal and casual pieces costs points;
+   shoes must suit the occasion when you own a pair that does; knitwear is
+   allowed at the office; scarves and beanies only appear when the outfit needs
+   the warmth or it feels below 5 °C.
+6. **Top 3:** picked so they don't repeat the same main pieces, each with a short
    explanation.
