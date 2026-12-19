@@ -49,7 +49,7 @@ export function sampleOutfits({ city = "Delhi", occasion = "casual", tempC }) {
       items,
       warmth,
       score: 5 - i,
-      explanation: `Feels like ${Math.round(t)} °C in ${city}, so ${why} Works for ${occasion}.`,
+      explanation: `Feels like ${Math.round(t)}\u00a0°C in ${city}, so ${why} Works for ${occasion}.`,
     };
   });
   return {
@@ -61,9 +61,9 @@ export function sampleOutfits({ city = "Delhi", occasion = "casual", tempC }) {
     message: null,
     gaps: [
       { label: "smart shoes", layer: "footwear", hex: "#1d1f24", unlocksTonight: 4, unlocksColder: 3,
-        reason: `4 more ${occasion} outfits for tonight, and 3 for a night around ${Math.round(t - 6)} °C. Pairs with your shirt and trousers.` },
+        reason: `4 more ${occasion} outfits for tonight, and 3 for a night around ${Math.round(t - 6)}\u00a0°C. Pairs with your shirt and trousers.` },
       { label: "thermal top", layer: "base", hex: "#e9e6df", unlocksTonight: 6, unlocksColder: 8,
-        reason: `6 more ${occasion} outfits for tonight, and 8 for a night around ${Math.round(t - 6)} °C. Pairs with your jeans and jacket.` },
+        reason: `6 more ${occasion} outfits for tonight, and 8 for a night around ${Math.round(t - 6)}\u00a0°C. Pairs with your jeans and jacket.` },
     ],
   };
 }
