@@ -59,5 +59,11 @@ export function sampleOutfits({ city = "Delhi", occasion = "casual", tempC }) {
     itemCount: sampleItems.length,
     outfits,
     message: null,
+    gaps: [
+      { label: "smart shoes", layer: "footwear", hex: "#1d1f24", unlocksTonight: 4, unlocksColder: 3,
+        reason: `4 more ${occasion} outfits for tonight, and 3 for a night around ${Math.round(t - 6)} °C. Pairs with your shirt and trousers.` },
+      { label: "thermal top", layer: "base", hex: "#e9e6df", unlocksTonight: 6, unlocksColder: 8,
+        reason: `6 more ${occasion} outfits for tonight, and 8 for a night around ${Math.round(t - 6)} °C. Pairs with your jeans and jacket.` },
+    ],
   };
 }
