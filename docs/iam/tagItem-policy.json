@@ -1,0 +1,8 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    { "Sid": "ReadUploadedPhotos", "Effect": "Allow", "Action": "s3:GetObject", "Resource": "arn:aws:s3:::winter-wardrobe-naveen-2026/uploads/*" },
+    { "Sid": "TagPhotos", "Effect": "Allow", "Action": "rekognition:DetectLabels", "Resource": "*" },
+    { "Sid": "SaveItems", "Effect": "Allow", "Action": "dynamodb:PutItem", "Resource": "arn:aws:dynamodb:ap-southeast-2:410126553088:table/WardrobeItems" }
+  ]
+}
