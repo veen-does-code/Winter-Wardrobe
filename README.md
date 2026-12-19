@@ -59,7 +59,7 @@ Amazon API Gateway
 - [x] Outfit engine with layering, warmth, colour and occasion rules
 - [x] Weather lookup by city (Open-Meteo)
 - [x] API Gateway endpoints (upload URL, items, outfits)
-- [ ] Web app: upload, wardrobe grid, profile, outfit collage
+- [x] Web app: upload, wardrobe by layer, outfits with warmth thermometer
 - [ ] Demo video and writeup
 
 Progress is tracked in [Issues](https://github.com/veen-does-code/Winter-Wardrobe/issues).
@@ -71,6 +71,7 @@ backend/
   tag_item/          Lambda: S3 photo → Rekognition → DynamoDB
   get_outfits/       Lambda: wardrobe + weather → top 3 outfits
   wardrobe_api/      Lambda: upload URLs, list and delete items
+frontend/            React web app (see frontend/README.md)
 docs/
   aws-setup.md       How every AWS resource is configured
 ```
