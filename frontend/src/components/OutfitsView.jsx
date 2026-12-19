@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { getOutfits, listItems } from "../api.js";
 import { LAYER_ORDER, OCCASIONS, UNDERTONES, categoryName } from "../labels.js";
+import Figure, { BUILDS, DEFAULT_SHAPE, SKIN_TONES } from "./Figure.jsx";
 import Garment from "./Garment.jsx";
 
 const PREFS_KEY = "winter-wardrobe-prefs";
@@ -39,13 +40,12 @@ function Thermometer({ warmth, target }) {
   );
 }
 
-function OutfitCard({ outfit, target, photos, index }) {
+function OutfitDetail({ outfit, target, photos }) {
   const items = [...outfit.items].sort(
     (a, b) => LAYER_ORDER.indexOf(a.layer) - LAYER_ORDER.indexOf(b.layer)
   );
   return (
-    <article className="outfit">
-      <h3 className="outfit__title">Outfit {index + 1}</h3>
+    <div className="detail">
       <div className="outfit__body">
         <ol className="stack">
           {items.map((it) => (
@@ -58,7 +58,97 @@ function OutfitCard({ outfit, target, photos, index }) {
         <Thermometer warmth={outfit.warmth} target={target} />
       </div>
       <p className="outfit__why">{outfit.explanation}</p>
-    </article>
+    </div>
+  );
+}
+
+function ShapePanel({ shape, onChange }) {
+  const set = (patch) => onChange({ ...shape, ...patch });
+  const slider = (key, label, min, max, show) => (
+    <label className="shape__row">
+      <span className="shape__label">{label}<span className="muted">{show(shape[key])}</span></span>
+      <input type="range" min={min} max={max} value={shape[key]}
+        onChange={(e) => set({ [key]: Number(e.target.value), build: key === "height" ? shape.build : "custom" })} />
+    </label>
+  );
+  const word = (v) => (v < 34 ? "Narrow" : v < 67 ? "Medium" : "Broad");
+  return (
+    <div className="shape">
+      <h2 className="shape__title">Your shape</h2>
+      <p className="muted shape__hint">Outfits are shown on a figure like you. Saved in this browser.</p>
+      <div className="seg" role="group" aria-label="Build">
+        {Object.keys(BUILDS).map((b) => (
+          <button key={b} type="button" aria-pressed={shape.build === b}
+            onClick={() => set({ ...BUILDS[b], build: b })}>
+            {b.charAt(0).toUpperCase() + b.slice(1)}
+          </button>
+        ))}
+      </div>
+      {slider("height", "Height", 150, 195, (v) => `${v} cm`)}
+      {slider("shoulders", "Shoulders", 0, 100, word)}
+      {slider("waist", "Waist", 0, 100, word)}
+      {slider("hips", "Hips", 0, 100, word)}
+      <div className="shape__row">
+        <span className="shape__label">Skin tone</span>
+        <div className="tones">
+          {SKIN_TONES.map((t, i) => (
+            <button key={t} type="button" className="tone" style={{ background: t }}
+              aria-label={`Skin tone ${i + 1}`} aria-pressed={shape.skin === i}
+              onClick={() => set({ skin: i })} />
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function DressingRoom({ result, photos, shape, onShape }) {
+  const [pick, setPick] = useState(0);
+  const [hidden, setHidden] = useState(new Set());
+  const outfits = result.outfits;
+  const outfit = outfits[Math.min(pick, outfits.length - 1)];
+
+  useEffect(() => { setPick(0); setHidden(new Set()); }, [result]);
+  useEffect(() => { setHidden(new Set()); }, [pick]);
+
+  const toggle = (id) =>
+    setHidden((h) => {
+      const n = new Set(h);
+      n.has(id) ? n.delete(id) : n.add(id);
+      return n;
+    });
+
+  const worn = [...outfit.items].sort(
+    (a, b) => LAYER_ORDER.indexOf(b.layer) - LAYER_ORDER.indexOf(a.layer)
+  );
+
+  return (
+    <section className="dressing" aria-label="Outfits">
+      <ShapePanel shape={shape} onChange={onShape} />
+      <div className="stage">
+        <div className="seg seg--outfits" role="tablist" aria-label="Choose an outfit">
+          {outfits.map((_, i) => (
+            <button key={i} type="button" role="tab" aria-selected={i === pick} onClick={() => setPick(i)}>
+              Outfit {i + 1}
+            </button>
+          ))}
+        </div>
+        <Figure items={outfit.items} shape={shape} hidden={hidden} animateKey={`${pick}-${outfit.items.map((i) => i.itemId).join()}`} />
+        <div className="layers">
+          <span className="layers__title">Layers</span>
+          {worn.map((it) => (
+            <button key={it.itemId} type="button" className="chip" aria-pressed={!hidden.has(it.itemId)}
+              onClick={() => toggle(it.itemId)}
+              title={hidden.has(it.itemId) ? "Put it back on" : "Take it off"}>
+              <span className="swatch" style={{ background: it.colors?.[0]?.hex || "#9AA5AE" }} />
+              {categoryName(it.category)}
+            </button>
+          ))}
+          <span className="muted layers__hint">Tap a layer to take it off</span>
+        </div>
+      </div>
+      <OutfitDetail outfit={outfit} target={result.targetWarmth} photos={photos} />
+    </section>
   );
 }
 
@@ -90,6 +180,7 @@ export default function OutfitsView() {
   const [city, setCity] = useState(saved.city || "Delhi");
   const [occasion, setOccasion] = useState(saved.occasion || "casual");
   const [undertone, setUndertone] = useState(saved.undertone || "");
+  const [shape, setShape] = useState({ ...DEFAULT_SHAPE, ...(saved.shape || {}) });
   const [useLive, setUseLive] = useState(true);
   const [tempC, setTempC] = useState(6);
   const [result, setResult] = useState(null);
@@ -101,7 +192,7 @@ export default function OutfitsView() {
     e?.preventDefault();
     setBusy(true);
     setError("");
-    savePrefs({ city, occasion, undertone });
+    savePrefs({ city, occasion, undertone, shape });
     try {
       const [res, items] = await Promise.all([
         getOutfits({ city, occasion, undertone, tempC: useLive ? null : tempC }),
@@ -117,6 +208,11 @@ export default function OutfitsView() {
   }
 
   useEffect(() => { run(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  function changeShape(next) {
+    setShape(next);
+    savePrefs({ city, occasion, undertone, shape: next });
+  }
 
   const w = result?.weather;
   return (
@@ -179,11 +275,7 @@ export default function OutfitsView() {
       {result?.message && <p className="notice">{result.message}</p>}
 
       {result?.outfits?.length > 0 && (
-        <div className="outfit-row">
-          {result.outfits.map((o, i) => (
-            <OutfitCard key={i} index={i} outfit={o} target={result.targetWarmth} photos={photos} />
-          ))}
-        </div>
+        <DressingRoom result={result} photos={photos} shape={shape} onShape={changeShape} />
       )}
 
       <BuyNext gaps={result?.gaps} />

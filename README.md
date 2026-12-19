@@ -60,6 +60,8 @@ Amazon API Gateway
 - [x] Weather lookup by city (Open-Meteo)
 - [x] API Gateway endpoints (upload URL, items, outfits)
 - [x] Web app: upload, wardrobe by layer, outfits with warmth thermometer
+- [x] Dressing room: an illustrated figure in your body shape wears each outfit, layer by layer
+- [x] Buy next: what to add to your wardrobe for this weather and occasion
 - [ ] Demo video and writeup
 
 Progress is tracked in [Issues](https://github.com/veen-does-code/Winter-Wardrobe/issues).
