@@ -62,6 +62,29 @@ function OutfitCard({ outfit, target, photos, index }) {
   );
 }
 
+function BuyNext({ gaps }) {
+  if (!gaps?.length) return null;
+  return (
+    <section className="buynext" aria-labelledby="buynext-title">
+      <h2 id="buynext-title" className="buynext__title">Buy next</h2>
+      <p className="muted">What your wardrobe is missing for this weather and occasion.</p>
+      <ul className="buynext__list">
+        {gaps.map((g) => (
+          <li key={g.label} className="buynext__item">
+            <div className="buynext__shape">
+              <Garment item={{ category: g.label, layer: g.layer, colors: [{ hex: g.hex }] }} />
+            </div>
+            <div>
+              <p className="buynext__name">{g.label.charAt(0).toUpperCase() + g.label.slice(1)}</p>
+              <p className="buynext__why">{g.reason}</p>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 export default function OutfitsView() {
   const saved = loadPrefs();
   const [city, setCity] = useState(saved.city || "Delhi");
@@ -162,6 +185,8 @@ export default function OutfitsView() {
           ))}
         </div>
       )}
+
+      <BuyNext gaps={result?.gaps} />
     </div>
   );
 }

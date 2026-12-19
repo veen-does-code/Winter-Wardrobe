@@ -155,7 +155,12 @@ def undertone_score(outfit, undertone):
 SMART_KNITS = {"sweater", "cardigan", "vest"}
 
 
+CASUAL_ONLY_ACCESSORIES = {"beanie", "cap"}
+
+
 def fits_occasion(item, allowed):
+    if item["category"] in CASUAL_ONLY_ACCESSORIES:
+        return "casual" in allowed
     if item["layer"] in LOOSE_LAYERS:
         return True
     if item["category"] in SMART_KNITS and "smart" in allowed:
@@ -183,7 +188,16 @@ def style_clash(outfit):
 
 
 def build_outfits(items, feels_c, occasion, undertone):
-    """Return (ranked valid outfits, reason if none)."""
+    """Return (top outfits, reason if none)."""
+    results, reason = all_valid_outfits(items, feels_c, occasion, undertone)
+    if not results:
+        return [], reason
+    results.sort(key=lambda o: o["score"], reverse=True)
+    return pick_diverse(results, TOP_N), None
+
+
+def all_valid_outfits(items, feels_c, occasion, undertone):
+    """Every valid outfit (unsorted), or ([], reason)."""
     allowed = OCCASIONS.get(occasion, OCCASIONS["casual"])
     usable = [i for i in items if i["layer"] != "unknown" and fits_occasion(i, allowed)]
     by = {layer: [i for i in usable if i["layer"] == layer]
@@ -240,12 +254,108 @@ def build_outfits(items, feels_c, occasion, undertone):
                       + sorted([i["warmth"] for i in by["mid"]], reverse=True)[:1]
                       + [max(i["warmth"] for i in by["base"])])
         if warmest < target - 1:
-            return [], (f"It feels like {feels_c:.0f} °C. Your warmest layers aren't enough; "
+            return [], (f"It feels like {feels_c:.0f}\u00a0°C. Your warmest layers aren't enough; "
                         "add a sweater or a heavier jacket.")
         return [], "No combination fits. Try another occasion or add more items."
+    return results, None
 
-    results.sort(key=lambda o: o["score"], reverse=True)
-    return pick_diverse(results, TOP_N), None
+
+# --------------------------------------------------------------------------
+# Gap finder: what to buy next
+# --------------------------------------------------------------------------
+
+# Generic pieces we could suggest, in neutral colours so the suggestion is
+# judged on what it unlocks, not on colour.
+CANDIDATES = [
+    ("smart shoes",   "shoes",    "footwear",  2, "formal", "#1d1f24"),
+    ("winter boots",  "boots",    "footwear",  4, "casual", "#3b2a20"),
+    ("thermal top",   "thermal",  "base",      2, "casual", "#e9e6df"),
+    ("formal shirt",  "shirt",    "base",      1, "formal", "#eef1f4"),
+    ("knit sweater",  "sweater",  "mid",       4, "smart",  "#6e7378"),
+    ("cardigan",      "cardigan", "mid",       3, "smart",  "#8a8f94"),
+    ("puffer jacket", "jacket",   "outer",     5, "casual", "#1d1f24"),
+    ("wool coat",     "coat",     "outer",     5, "smart",  "#3a3d44"),
+    ("smart trousers","trousers", "bottom",    2, "smart",  "#55595f"),
+    ("scarf",         "scarf",    "accessory", 2, "casual", "#7d8388"),
+    ("beanie",        "beanie",   "accessory", 3, "casual", "#5a5f66"),
+]
+COLD_SNAP_DROP_C = 6.0   # also plan for a night this much colder
+WARM_ONLY = {"boots", "thermal", "jacket", "coat", "sweater", "scarf", "beanie"}
+WARM_ONLY_MAX_C = 18.0   # don't suggest winter gear for a mild night
+MAX_GAPS = 2
+
+
+def _cores(results):
+    """Distinct outfits ignoring accessories, keyed by their main pieces."""
+    return {frozenset(id(i) for i in o["items"] if i["layer"] != "accessory"): o
+            for o in results}
+
+
+def _count_with(items, extra, feels_c, occasion, undertone):
+    """New distinct outfits that `extra` makes possible, and what they pair with."""
+    before, _ = all_valid_outfits(items, feels_c, occasion, undertone)
+    after, _ = all_valid_outfits(items + [extra], feels_c, occasion, undertone)
+    old = _cores(before)
+    new = [o for k, o in _cores(after).items()
+           if k not in old and any(i is extra for i in o["items"])]
+    if extra["layer"] == "accessory":
+        # an accessory "unlocks" a core outfit only if it wasn't valid without it
+        new = [o for k, o in _cores([o for o in after if any(i is extra for i in o["items"])]).items()
+               if k not in old]
+    partners, layer_of = {}, {}
+    for o in new:
+        for i in o["items"]:
+            if i is not extra and i["layer"] in {"outer", "mid", "base", "bottom"}:
+                partners[i["category"]] = partners.get(i["category"], 0) + 1
+                layer_of[i["category"]] = i["layer"]
+    picked, seen = [], set()
+    for c in sorted(partners, key=partners.get, reverse=True):
+        if layer_of[c] not in seen:
+            picked.append(c)
+            seen.add(layer_of[c])
+    return len(new), picked
+
+
+def find_gaps(items, feels_c, occasion, undertone, have_outfits_tonight):
+    owned = {i["category"] for i in items}
+    cold_c = feels_c - COLD_SNAP_DROP_C
+    scored = []
+    for label, cat, layer, warmth, formality, hexc in CANDIDATES:
+        if cat in owned:
+            continue
+        if cat in WARM_ONLY and feels_c >= WARM_ONLY_MAX_C:
+            continue
+        extra = {"itemId": f"suggest-{cat}", "category": cat, "layer": layer,
+                 "warmth": warmth, "formality": formality,
+                 "colors": [{"name": "neutral", "hex": hexc, "percent": 100}]}
+        tonight, partners = _count_with(items, extra, feels_c, occasion, undertone)
+        colder, _ = _count_with(items, extra, cold_c, occasion, undertone)
+        if tonight == 0 and colder == 0:
+            continue
+        rescue = 10 if (tonight and not have_outfits_tonight) else 0
+        scored.append((rescue + 2 * tonight + colder, label, layer, hexc,
+                       tonight, colder, partners))
+    scored.sort(reverse=True)
+
+    def n(k):
+        return "10+" if k > 10 else str(k)
+
+    gaps = []
+    for _, label, layer, hexc, tonight, colder, partners in scored[:MAX_GAPS]:
+        if tonight and not have_outfits_tonight:
+            why = f"Gives you something to wear for {occasion} tonight"
+        elif tonight:
+            why = f"{n(tonight)} more {occasion} outfit{'s' if tonight != 1 else ''} for tonight"
+        else:
+            why = f"Nothing new tonight, but {n(colder)} outfit{'s' if colder != 1 else ''} for a night around {cold_c:.0f}\u00a0°C"
+        if tonight and colder:
+            why += f", and {n(colder)} for a night around {cold_c:.0f}\u00a0°C"
+        if partners:
+            why += ". Pairs with your " + " and ".join(nice(c) for c in partners[:2])
+        gaps.append({"label": label, "layer": layer, "hex": hexc,
+                     "unlocksTonight": tonight, "unlocksColder": colder,
+                     "reason": why + "."})
+    return gaps
 
 
 def main_ids(outfit):
@@ -272,7 +382,7 @@ def explain(outfit, feels_c, target, city, occasion):
     names = {i["layer"]: nice(i["category"]) for i in outfit["items"]}
     layers = [names[l] for l in ("base", "mid", "outer") if l in names]
     parts = []
-    where = f"Feels like {feels_c:.0f} °C in {city}"
+    where = f"Feels like {feels_c:.0f}\u00a0°C in {city}"
     if len(layers) == 1:
         parts.append(f"{where}, so a single {layers[0]} is enough.")
     elif len(layers) == 2:
@@ -382,4 +492,5 @@ def lambda_handler(event, context):
         "itemCount": len(items),
         "outfits": out,
         "message": reason,
+        "gaps": find_gaps(items, feels, occasion, undertone, bool(outfits)) if items else [],
     })

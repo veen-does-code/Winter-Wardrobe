@@ -382,6 +382,55 @@ select {
   font: 800 1.35rem/1 var(--display);
 }
 
+/* Buy next ------------------------------------------------------------ */
+
+.buynext {
+  margin-top: 3rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--frost);
+}
+
+.buynext__title {
+  margin: 0 0 0.2rem;
+  font: 700 1.4rem/1.2 var(--display);
+}
+
+.buynext__list {
+  list-style: none;
+  margin: 1.1rem 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 1rem 2.5rem;
+}
+
+.buynext__item {
+  display: grid;
+  grid-template-columns: 72px 1fr;
+  gap: 1rem;
+  align-items: start;
+}
+
+.buynext__shape .garment {
+  width: 72px;
+  height: 72px;
+  padding: 8px;
+  border-radius: 10px;
+  border: 1px dashed var(--frost);
+  background: #fff;
+}
+
+.buynext__name {
+  margin: 0.15rem 0 0.2rem;
+  font-weight: 700;
+}
+
+.buynext__why {
+  margin: 0;
+  color: var(--ink-soft);
+  max-width: 52ch;
+}
+
 /* Wardrobe ------------------------------------------------------------ */
 
 .uploader {
