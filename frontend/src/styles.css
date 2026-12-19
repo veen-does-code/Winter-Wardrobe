@@ -1,0 +1,580 @@
+:root {
+  --chalk: #f6f7f5;
+  --ink: #1c2541;
+  --ink-soft: #4a5372;
+  --scarf: #b23a48;
+  --pine: #2f5d50;
+  --frost: #c9d3da;
+  --mist: #e7ecef;
+  --display: "Bricolage Grotesque Variable", "Bricolage Grotesque", "Arial Narrow", sans-serif;
+  --body: "Atkinson Hyperlegible", system-ui, sans-serif;
+  --measure: 68ch;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--chalk);
+  color: var(--ink);
+  font: 400 1rem/1.55 var(--body);
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 3px solid var(--scarf);
+  outline-offset: 2px;
+}
+
+.muted {
+  color: var(--ink-soft);
+  margin: 0;
+}
+
+/* Masthead ---------------------------------------------------------- */
+
+.masthead {
+  border-bottom: 1px solid var(--frost);
+  background: var(--chalk);
+}
+
+.masthead__inner {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 0.9rem 1.25rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 2rem;
+}
+
+.wordmark {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font: 700 1.2rem/1 var(--display);
+  letter-spacing: -0.01em;
+}
+
+.wordmark__bars {
+  display: grid;
+  gap: 3px;
+}
+
+.wordmark__bars i {
+  display: block;
+  width: 22px;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--scarf);
+}
+
+.wordmark__bars i:nth-child(2) {
+  background: var(--pine);
+}
+
+.wordmark__bars i:nth-child(3) {
+  background: var(--frost);
+}
+
+.tabs {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.tabs__tab {
+  border: 0;
+  background: none;
+  padding: 0.5rem 0.85rem;
+  border-radius: 999px;
+  cursor: pointer;
+  color: var(--ink-soft);
+  font-weight: 700;
+}
+
+.tabs__tab:hover {
+  color: var(--ink);
+  background: var(--mist);
+}
+
+.tabs__tab[aria-current="page"] {
+  background: var(--ink);
+  color: var(--chalk);
+}
+
+/* Page ---------------------------------------------------------------- */
+
+.page {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 2.25rem 1.25rem 4rem;
+}
+
+.headline {
+  font: 700 clamp(1.75rem, 3.6vw, 2.6rem) / 1.1 var(--display);
+  letter-spacing: -0.02em;
+  max-width: 22ch;
+  margin: 0 0 1.75rem;
+}
+
+.notice {
+  max-width: var(--measure);
+  margin: 0 0 1.5rem;
+  padding: 0.7rem 0.95rem;
+  border-left: 4px solid var(--pine);
+  background: var(--mist);
+}
+
+.notice--error {
+  border-left-color: var(--scarf);
+}
+
+.button {
+  border: 0;
+  border-radius: 8px;
+  padding: 0.7rem 1.2rem;
+  background: var(--ink);
+  color: var(--chalk);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.button:hover:not(:disabled) {
+  background: var(--pine);
+}
+
+.button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+/* Controls ------------------------------------------------------------ */
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 1rem 1.25rem;
+  padding-bottom: 1.75rem;
+  border-bottom: 1px solid var(--frost);
+}
+
+.field {
+  display: grid;
+  gap: 0.3rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 9.5rem;
+}
+
+.field > span,
+.field > legend {
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--ink-soft);
+  padding: 0;
+}
+
+.field input:not([type]),
+.field select {
+  height: 2.6rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--frost);
+  border-radius: 8px;
+  background: #fff;
+}
+
+.field--weather {
+  min-width: 13rem;
+}
+
+.check,
+.range {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: 2.6rem;
+}
+
+.range input {
+  accent-color: var(--scarf);
+  width: 9rem;
+}
+
+.range span {
+  font-weight: 700;
+  min-width: 3.5rem;
+}
+
+/* Temperature readout: the one loud element ----------------------------- */
+
+.readout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 2rem;
+  margin: 2rem 0 2.25rem;
+}
+
+.readout__temp {
+  margin: 0;
+}
+
+.readout__num {
+  display: block;
+  font: 800 clamp(5.5rem, 15vw, 10rem) / 0.85 var(--display);
+  letter-spacing: -0.05em;
+  color: var(--scarf);
+}
+
+.readout__text {
+  max-width: 44ch;
+}
+
+.readout__line {
+  margin: 0 0 0.35rem;
+  font: 700 1.25rem/1.3 var(--display);
+}
+
+/* Outfits ------------------------------------------------------------- */
+
+.outfit-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
+  gap: 2rem 2.5rem;
+}
+
+.outfit {
+  border-top: 3px solid var(--ink);
+  padding-top: 0.9rem;
+}
+
+.outfit__title {
+  margin: 0 0 0.9rem;
+  font: 700 1.1rem/1.2 var(--display);
+}
+
+.outfit__body {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 1.25rem;
+  align-items: stretch;
+}
+
+.outfit__why {
+  margin: 1rem 0 0;
+  color: var(--ink-soft);
+  max-width: var(--measure);
+}
+
+/* Layer stack: pieces overlap like they do when worn */
+.stack {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.stack__item {
+  position: relative;
+  display: grid;
+  grid-template-columns: 84px 1fr;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.stack__item + .stack__item {
+  margin-top: -12px;
+}
+
+.stack__item .garment {
+  width: 84px;
+  height: 84px;
+  border-radius: 10px;
+  background: #fff;
+  border: 1px solid var(--frost);
+  object-fit: contain;
+  padding: 6px;
+}
+
+.stack__label {
+  font-weight: 700;
+}
+
+.stack__item--accessory .garment,
+.stack__item--footwear .garment {
+  width: 64px;
+  height: 64px;
+  margin-left: 10px;
+}
+
+/* Thermometer: warmth of the outfit against what tonight needs */
+.thermo {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  width: 64px;
+  min-height: 220px;
+  grid-template-rows: 1fr auto auto;
+}
+
+.thermo__tube {
+  position: relative;
+  width: 16px;
+  border-radius: 8px 8px 0 0;
+  background: var(--mist);
+  border: 1px solid var(--frost);
+  border-bottom: 0;
+}
+
+.thermo__fill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: var(--scarf);
+  transition: height 0.5s ease-out;
+}
+
+.thermo__mark {
+  position: absolute;
+  left: -10px;
+  right: -10px;
+  height: 0;
+  border-top: 2px solid var(--ink);
+}
+
+.thermo__mark span {
+  position: absolute;
+  right: calc(100% + 4px);
+  top: -0.65rem;
+  font-size: 0.75rem;
+  white-space: nowrap;
+  color: var(--ink-soft);
+}
+
+.thermo__bulb {
+  width: 30px;
+  height: 30px;
+  margin-top: -2px;
+  border-radius: 50%;
+  background: var(--scarf);
+}
+
+.thermo__value {
+  margin-top: 0.3rem;
+  font: 800 1.35rem/1 var(--display);
+}
+
+/* Wardrobe ------------------------------------------------------------ */
+
+.uploader {
+  margin-bottom: 2.5rem;
+}
+
+.dropzone {
+  display: grid;
+  justify-items: start;
+  gap: 0.5rem;
+  padding: 1.5rem;
+  border: 2px dashed var(--frost);
+  border-radius: 12px;
+  background: #fff;
+}
+
+.dropzone.is-dragging {
+  border-color: var(--pine);
+  background: var(--mist);
+}
+
+.dropzone__title {
+  margin: 0;
+  font: 700 1.3rem/1.2 var(--display);
+}
+
+.dropzone__hint {
+  margin: 0 0 0.4rem;
+  color: var(--ink-soft);
+  max-width: var(--measure);
+}
+
+.jobs {
+  list-style: none;
+  margin: 1rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.jobs li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  padding: 0.45rem 0.75rem;
+  background: var(--mist);
+  border-radius: 6px;
+}
+
+.jobs__name {
+  font-weight: 700;
+}
+
+.jobs .is-done {
+  border-left: 4px solid var(--pine);
+}
+
+.jobs .is-error {
+  border-left: 4px solid var(--scarf);
+}
+
+.shelf {
+  margin-bottom: 2.25rem;
+}
+
+.shelf__title {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  margin: 0 0 0.9rem;
+  padding-bottom: 0.4rem;
+  border-bottom: 1px solid var(--frost);
+  font: 700 1.25rem/1.2 var(--display);
+}
+
+.shelf__count {
+  font: 400 0.95rem var(--body);
+  color: var(--ink-soft);
+}
+
+.shelf__items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 1.25rem;
+}
+
+.tile {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.tile__photo {
+  aspect-ratio: 1;
+  background: #fff;
+  border: 1px solid var(--frost);
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+
+.tile__photo .garment {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  padding: 10px;
+}
+
+.tile__meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+}
+
+.tile__name {
+  font-weight: 700;
+}
+
+.tile__sub {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.9rem;
+  color: var(--ink-soft);
+}
+
+.swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1px solid var(--frost);
+  flex: none;
+}
+
+.tile__remove {
+  justify-self: start;
+  border: 0;
+  background: none;
+  padding: 0.15rem 0;
+  font-size: 0.875rem;
+  color: var(--ink-soft);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.tile__remove:hover {
+  color: var(--scarf);
+}
+
+.warmth {
+  display: inline-flex;
+  gap: 3px;
+}
+
+.warmth__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--frost);
+}
+
+.warmth__dot.is-on {
+  background: var(--scarf);
+}
+
+/* Footer -------------------------------------------------------------- */
+
+.footer {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 1.5rem 1.25rem 2.5rem;
+  border-top: 1px solid var(--frost);
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+}
+
+@media (max-width: 560px) {
+  .controls .field,
+  .controls .button {
+    width: 100%;
+  }
+  .readout {
+    margin-top: 1.5rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .thermo__fill {
+    transition: none;
+  }
+}
