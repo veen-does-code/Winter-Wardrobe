@@ -56,8 +56,8 @@ Amazon API Gateway
 ## Status
 
 - [x] Photo upload to S3 triggers automatic tagging (Rekognition → DynamoDB)
-- [ ] Outfit engine with layering and warmth rules
-- [ ] Weather lookup by city
+- [x] Outfit engine with layering, warmth, colour and occasion rules
+- [x] Weather lookup by city (Open-Meteo)
 - [ ] API Gateway endpoints
 - [ ] Web app: upload, wardrobe grid, profile, outfit collage
 - [ ] Demo video and writeup
@@ -69,6 +69,7 @@ Progress is tracked in [Issues](https://github.com/veen-does-code/Winter-Wardrob
 ```
 backend/
   tag_item/          Lambda: S3 photo → Rekognition → DynamoDB
+  get_outfits/       Lambda: wardrobe + weather → top 3 outfits
 docs/
   aws-setup.md       How every AWS resource is configured
 ```
