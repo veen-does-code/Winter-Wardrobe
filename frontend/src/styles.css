@@ -1075,3 +1075,44 @@ select {
   font-size: 0.75rem;
   color: var(--soft);
 }
+
+/* Stylist reply and wear log -------------------------------------------- */
+
+.reply {
+  max-width: 46rem;
+  margin: 0.5rem 0 2rem;
+  padding: 1rem 1.25rem;
+  border: 1px solid rgba(207, 227, 245, 0.22);
+  border-radius: 4px 18px 18px 18px;
+  background: linear-gradient(135deg, rgba(207, 227, 245, 0.1), rgba(255, 123, 84, 0.05));
+  backdrop-filter: blur(10px);
+  font: 400 clamp(1.1rem, 2vw, 1.3rem) / 1.4 var(--display);
+}
+
+.reply__who {
+  display: block;
+  margin-bottom: 0.25rem;
+  font: 400 0.78rem/1 var(--body, inherit);
+  color: var(--ember);
+}
+
+.button--ghost {
+  background: transparent;
+  color: var(--text);
+  border: 1px solid var(--line);
+}
+
+.button--ghost:hover:not(:disabled) {
+  background: rgba(207, 227, 245, 0.08);
+}
+
+.wear {
+  margin-top: 1rem;
+  font-size: 0.9rem;
+  padding: 0.55rem 1.1rem;
+}
+
+.wear[aria-pressed="true"] {
+  border-color: var(--ember);
+  color: var(--ember);
+}

@@ -66,8 +66,45 @@ export async function uploadPhoto(file, onStage = () => {}) {
   return null;
 }
 
+// What was worn on which day, kept in this browser, so the stylist can
+// avoid repeating yesterday's clothes.
+const WORN_KEY = "winter-wardrobe-worn";
+const today = () => new Date().toLocaleDateString("en-CA");
+
+function wearLog() {
+  try {
+    return JSON.parse(localStorage.getItem(WORN_KEY)) || {};
+  } catch {
+    return {};
+  }
+}
+
+export function markWorn(itemIds) {
+  const log = wearLog();
+  log[today()] = itemIds;
+  const days = Object.keys(log).sort().slice(-14);
+  try {
+    localStorage.setItem(WORN_KEY, JSON.stringify(Object.fromEntries(days.map((d) => [d, log[d]]))));
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+export function wornToday() {
+  return wearLog()[today()] || [];
+}
+
+// the most recent day before today that has anything logged
+function lastWorn() {
+  const log = wearLog();
+  const day = Object.keys(log).filter((d) => d < today()).sort().pop();
+  return day ? log[day] : [];
+}
+
 export async function getOutfits({ city, describe, undertone, tempC }) {
   const params = { city };
+  const worn = lastWorn();
+  if (worn.length) params.worn = worn.join(",");
   if (describe && describe.trim()) params.describe = describe.trim();
   if (undertone) params.undertone = undertone;
   if (tempC !== null && tempC !== undefined) params.tempC = String(tempC);
