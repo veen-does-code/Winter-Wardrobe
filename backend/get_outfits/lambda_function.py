@@ -529,14 +529,20 @@ def all_valid_outfits(items, feels_c, occasion, undertone, style=None):
             if style in ("smart", "formal") and any(i["category"] in SPORTY_MIDS for i in outfit):
                 continue  # no hoodies when they asked to look smart
 
-            warm_fit = -abs(w - (target + 1))  # aim slightly above target
+            formal_plan = style == "formal" or (style is None and occasion in FORMAL_OCCASIONS)
+            w_fit = w
+            if formal_plan and outer and outer["category"] in TAILORED and w > target + 1:
+                # a blazer at a wedding is worn for the look (and the hall's AC),
+                # so its warmth on a hot night isn't held against it
+                w_fit = max(target + 1, w - outer["warmth"])
+            warm_fit = -abs(w_fit - (target + 1))  # aim slightly above target
             c_score, c_kind = colour_score(outfit)
             occ = sum(1 for i in outfit if i["formality"] in allowed
                       and i["layer"] not in LOOSE_LAYERS) * 0.3
             shoe_bonus = 1.0 if (cold and shoes and shoes["category"] == "boots") else 0.0
             style_fit = (0.5 * sum(1 for i in outfit if i["formality"] == style
                                    and i["layer"] not in LOOSE_LAYERS) if style else 0.0)
-            if style == "formal" or (style is None and occasion in FORMAL_OCCASIONS):
+            if formal_plan:
                 if outer and outer["category"] in TAILORED:
                     style_fit += TAILORED_BONUS
             score = (2 * warm_fit + c_score + occ + undertone_score(outfit, undertone)
