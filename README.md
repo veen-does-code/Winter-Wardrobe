@@ -92,7 +92,7 @@ See [docs/aws-setup.md](docs/aws-setup.md) and [docs/api-setup.md](docs/api-setu
 
 ## AI tools used
 
-Claude (Anthropic) was used for planning, AWS setup guidance and code drafting.
+Claude (Anthropic) was used for planning, AWS setup guidance and code drafting. Google Gemini powers the in-app AI stylist.
 All code was reviewed, deployed and tested by the author.
 
 ## License

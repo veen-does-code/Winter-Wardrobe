@@ -139,8 +139,11 @@ export default function WardrobeView() {
                 </div>
                 <div className="tile__sub">
                   <span className="swatch" style={{ background: displayColour(item) }} />
-                  {item.colors?.[0]?.name || "colour unknown"}, {item.formality}
+                  {item.colors?.[0]?.name || "colour unknown"}, {item.fit ? `${item.fit}, ` : ""}{item.formality}
                 </div>
+                {item.vibe?.length > 0 && (
+                  <div className="vibes">{item.vibe.map((v) => <span key={v} className="vibe">{v}</span>)}</div>
+                )}
                 <button type="button" className="tile__remove" onClick={() => remove(item)} aria-label={`Remove ${item.category}`}>
                   Remove
                 </button>

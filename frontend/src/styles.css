@@ -1,14 +1,31 @@
+/* Winter Wardrobe — night theme.
+   Near-black space, thin frost-white threads, glass panels. One warm colour
+   (ember) is reserved for warmth: the temperature and the warmth meter. */
+
 :root {
-  --chalk: #f6f7f5;
-  --ink: #1c2541;
-  --ink-soft: #4a5372;
-  --scarf: #b23a48;
-  --pine: #2f5d50;
-  --frost: #c9d3da;
-  --mist: #e7ecef;
+  --void: #05070c;
+  --night: #0a0e17;
+  --text: #e9eff5;
+  --soft: #93a2b2;
+  --faint: #5d6b7a;
+  --line: rgba(214, 229, 243, 0.14);
+  --line-strong: rgba(214, 229, 243, 0.32);
+  --panel: rgba(12, 17, 27, 0.62);
+  --panel-solid: #0d121c;
+  --ice: #cfe3f5;
+  --ember: #ff7b54;
+  --ember-soft: rgba(255, 123, 84, 0.18);
   --display: "Bricolage Grotesque Variable", "Bricolage Grotesque", "Arial Narrow", sans-serif;
   --body: "Atkinson Hyperlegible", system-ui, sans-serif;
-  --measure: 68ch;
+  --measure: 66ch;
+  /* compatibility names used by older components */
+  --ink: var(--text);
+  --ink-soft: var(--soft);
+  --frost: var(--line-strong);
+  --mist: rgba(214, 229, 243, 0.06);
+  --scarf: var(--ember);
+  --pine: var(--ice);
+  --chalk: var(--void);
 }
 
 *,
@@ -19,13 +36,18 @@
 
 html {
   -webkit-text-size-adjust: 100%;
+  background: var(--void);
+  color-scheme: dark;
 }
 
 body {
   margin: 0;
-  background: var(--chalk);
-  color: var(--ink);
-  font: 400 1rem/1.55 var(--body);
+  min-height: 100vh;
+  background:
+    radial-gradient(1200px 700px at 50% -10%, rgba(120, 150, 190, 0.16), transparent 70%),
+    var(--void);
+  color: var(--text);
+  font: 400 1rem/1.6 var(--body);
 }
 
 button,
@@ -36,26 +58,64 @@ select {
 }
 
 :focus-visible {
-  outline: 3px solid var(--scarf);
-  outline-offset: 2px;
+  outline: 2px solid var(--ice);
+  outline-offset: 3px;
+}
+
+::selection {
+  background: rgba(207, 227, 245, 0.25);
 }
 
 .muted {
-  color: var(--ink-soft);
+  color: var(--soft);
   margin: 0;
 }
 
-/* Masthead ---------------------------------------------------------- */
+/* 3D backdrop ---------------------------------------------------------- */
+
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.backdrop canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.backdrop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(5, 7, 12, 0.1) 0%, rgba(5, 7, 12, 0.55) 70%, rgba(5, 7, 12, 0.85) 100%);
+}
+
+.masthead,
+.page,
+.footer {
+  position: relative;
+  z-index: 1;
+}
+
+/* Masthead ------------------------------------------------------------- */
 
 .masthead {
-  border-bottom: 1px solid var(--frost);
-  background: var(--chalk);
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: rgba(5, 7, 12, 0.55);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-bottom: 1px solid var(--line);
 }
 
 .masthead__inner {
-  max-width: 1120px;
+  max-width: 1200px;
   margin: 0 auto;
-  padding: 0.9rem 1.25rem;
+  padding: 0.85rem 1.5rem;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -67,9 +127,9 @@ select {
   margin: 0;
   display: flex;
   align-items: center;
-  gap: 0.6rem;
-  font: 700 1.2rem/1 var(--display);
-  letter-spacing: -0.01em;
+  gap: 0.65rem;
+  font: 600 1.05rem/1 var(--display);
+  letter-spacing: 0.01em;
 }
 
 .wordmark__bars {
@@ -79,130 +139,212 @@ select {
 
 .wordmark__bars i {
   display: block;
-  width: 22px;
-  height: 5px;
-  border-radius: 3px;
-  background: var(--scarf);
+  width: 20px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--ice);
 }
 
 .wordmark__bars i:nth-child(2) {
-  background: var(--pine);
+  width: 14px;
+  opacity: 0.7;
 }
 
 .wordmark__bars i:nth-child(3) {
-  background: var(--frost);
+  width: 8px;
+  background: var(--ember);
 }
 
 .tabs {
   display: flex;
   gap: 0.25rem;
+  padding: 0.25rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
 }
 
 .tabs__tab {
   border: 0;
   background: none;
-  padding: 0.5rem 0.85rem;
+  padding: 0.4rem 0.95rem;
   border-radius: 999px;
   cursor: pointer;
-  color: var(--ink-soft);
-  font-weight: 700;
+  color: var(--soft);
+  font-size: 0.9rem;
 }
 
 .tabs__tab:hover {
-  color: var(--ink);
-  background: var(--mist);
+  color: var(--text);
 }
 
 .tabs__tab[aria-current="page"] {
-  background: var(--ink);
-  color: var(--chalk);
+  background: var(--text);
+  color: var(--void);
+  font-weight: 700;
 }
 
-/* Page ---------------------------------------------------------------- */
+/* Page ----------------------------------------------------------------- */
 
 .page {
-  max-width: 1120px;
+  max-width: 1200px;
   margin: 0 auto;
-  padding: 2.25rem 1.25rem 4rem;
+  padding: 0 1.5rem 5rem;
 }
 
 .headline {
-  font: 700 clamp(1.75rem, 3.6vw, 2.6rem) / 1.1 var(--display);
-  letter-spacing: -0.02em;
-  max-width: 22ch;
-  margin: 0 0 1.75rem;
+  font: 300 clamp(2.2rem, 5vw, 3.6rem) / 1.05 var(--display);
+  letter-spacing: -0.03em;
+  max-width: 18ch;
+  margin: 3.5rem 0 2rem;
 }
 
 .notice {
   max-width: var(--measure);
-  margin: 0 0 1.5rem;
-  padding: 0.7rem 0.95rem;
-  border-left: 4px solid var(--pine);
-  background: var(--mist);
+  margin: 1rem 0 1.5rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--ice);
+  border-radius: 10px;
+  background: var(--panel);
+  backdrop-filter: blur(10px);
 }
 
 .notice--error {
-  border-left-color: var(--scarf);
+  border-left-color: var(--ember);
 }
 
 .button {
   border: 0;
-  border-radius: 8px;
-  padding: 0.7rem 1.2rem;
-  background: var(--ink);
-  color: var(--chalk);
+  border-radius: 999px;
+  padding: 0.75rem 1.35rem;
+  background: var(--text);
+  color: var(--void);
   font-weight: 700;
   cursor: pointer;
+  transition: background 0.2s, transform 0.2s;
 }
 
 .button:hover:not(:disabled) {
-  background: var(--pine);
+  background: var(--ice);
+}
+
+.button:active:not(:disabled) {
+  transform: scale(0.98);
 }
 
 .button:disabled {
-  opacity: 0.55;
+  opacity: 0.5;
   cursor: default;
 }
 
-/* Controls ------------------------------------------------------------ */
+/* Hero + plan box -------------------------------------------------------- */
+
+.hero {
+  min-height: calc(100vh - 64px);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 4rem 0 2.5rem;
+}
+
+.hero__title {
+  margin: 0 0 1.1rem;
+  font: 300 clamp(2.6rem, 6.4vw, 5.4rem) / 0.98 var(--display);
+  letter-spacing: -0.045em;
+  max-width: 15ch;
+}
+
+.hero__lede {
+  margin: 0 0 2.75rem;
+  max-width: 46ch;
+  color: var(--soft);
+  font-size: 1.1rem;
+}
+
+.plan__ask {
+  display: block;
+  margin-bottom: 0.7rem;
+  color: var(--soft);
+  font-size: 0.95rem;
+}
+
+.plan__row {
+  display: flex;
+  gap: 0.6rem;
+  max-width: 860px;
+  padding: 0.4rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--panel);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: 0 0 0 6px rgba(207, 227, 245, 0.03), 0 20px 60px rgba(0, 0, 0, 0.45);
+}
+
+.plan__input {
+  flex: 1;
+  min-width: 0;
+  height: 3rem;
+  padding: 0 1.1rem;
+  border: 0;
+  background: transparent;
+  font-size: 1.08rem;
+}
+
+.plan__input:focus-visible {
+  outline: none;
+}
+
+.plan__row:focus-within {
+  border-color: var(--ice);
+}
+
+.plan__go {
+  height: 3rem;
+}
+
+.plan__examples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin: 1rem 0 1.75rem;
+  max-width: 900px;
+}
 
 .controls {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
   gap: 1rem 1.25rem;
-  padding-bottom: 1.75rem;
-  border-bottom: 1px solid var(--frost);
 }
 
 .field {
   display: grid;
-  gap: 0.3rem;
+  gap: 0.35rem;
   margin: 0;
   padding: 0;
   border: 0;
-  min-width: 9.5rem;
+  min-width: 10rem;
 }
 
 .field > span,
 .field > legend {
-  font-size: 0.875rem;
-  font-weight: 700;
-  color: var(--ink-soft);
+  font-size: 0.8rem;
+  color: var(--faint);
   padding: 0;
 }
 
 .field input:not([type]),
 .field select {
-  height: 2.6rem;
-  padding: 0 0.75rem;
-  border: 1px solid var(--frost);
-  border-radius: 8px;
-  background: #fff;
+  height: 2.5rem;
+  padding: 0 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(12, 17, 27, 0.7);
 }
 
-.field--weather {
-  min-width: 13rem;
+.field select option {
+  background: var(--panel-solid);
 }
 
 .check,
@@ -210,27 +352,35 @@ select {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  height: 2.6rem;
+  height: 2.5rem;
+  color: var(--soft);
+}
+
+.check input,
+.range input {
+  accent-color: var(--ice);
 }
 
 .range input {
-  accent-color: var(--scarf);
   width: 9rem;
 }
 
 .range span {
   font-weight: 700;
+  color: var(--text);
   min-width: 3.5rem;
 }
 
-/* Temperature readout: the one loud element ----------------------------- */
+/* Temperature readout --------------------------------------------------- */
 
 .readout {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem 2rem;
-  margin: 2rem 0 2.25rem;
+  gap: 0.5rem 2.5rem;
+  margin: 1rem 0 2.5rem;
+  padding: 2rem 0;
+  border-top: 1px solid var(--line);
 }
 
 .readout__temp {
@@ -239,306 +389,126 @@ select {
 
 .readout__num {
   display: block;
-  font: 800 clamp(5.5rem, 15vw, 10rem) / 0.85 var(--display);
-  letter-spacing: -0.05em;
-  color: var(--scarf);
+  font: 200 clamp(5.5rem, 14vw, 10rem) / 0.85 var(--display);
+  letter-spacing: -0.06em;
+  background: linear-gradient(180deg, #fff 10%, var(--ember) 140%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 0 28px rgba(255, 123, 84, 0.25));
 }
 
 .readout__text {
-  max-width: 44ch;
+  max-width: 48ch;
 }
 
 .readout__line {
-  margin: 0 0 0.35rem;
-  font: 700 1.25rem/1.3 var(--display);
-}
-
-/* Outfits ------------------------------------------------------------- */
-
-.outfit-row {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
-  gap: 2rem 2.5rem;
-}
-
-.outfit {
-  border-top: 3px solid var(--ink);
-  padding-top: 0.9rem;
-}
-
-.outfit__title {
-  margin: 0 0 0.9rem;
-  font: 700 1.1rem/1.2 var(--display);
-}
-
-.outfit__body {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 1.25rem;
-  align-items: stretch;
-}
-
-.outfit__why {
-  margin: 1rem 0 0;
-  color: var(--ink-soft);
-  max-width: var(--measure);
-}
-
-/* Layer stack: pieces overlap like they do when worn */
-.stack {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.stack__item {
-  position: relative;
-  display: grid;
-  grid-template-columns: 84px 1fr;
-  align-items: center;
-  gap: 0.75rem;
-}
-
-.stack__item + .stack__item {
-  margin-top: -12px;
-}
-
-.stack__item .garment {
-  width: 84px;
-  height: 84px;
-  border-radius: 10px;
-  background: #fff;
-  border: 1px solid var(--frost);
-  object-fit: contain;
-  padding: 6px;
-}
-
-.stack__label {
-  font-weight: 700;
-}
-
-.stack__item--accessory .garment,
-.stack__item--footwear .garment {
-  width: 64px;
-  height: 64px;
-  margin-left: 10px;
-}
-
-/* Thermometer: warmth of the outfit against what tonight needs */
-.thermo {
-  position: relative;
-  display: grid;
-  justify-items: center;
-  width: 64px;
-  min-height: 220px;
-  grid-template-rows: 1fr auto auto;
-}
-
-.thermo__tube {
-  position: relative;
-  width: 16px;
-  border-radius: 8px 8px 0 0;
-  background: var(--mist);
-  border: 1px solid var(--frost);
-  border-bottom: 0;
-}
-
-.thermo__fill {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: var(--scarf);
-  transition: height 0.5s ease-out;
-}
-
-.thermo__mark {
-  position: absolute;
-  left: -10px;
-  right: -10px;
-  height: 0;
-  border-top: 2px solid var(--ink);
-}
-
-.thermo__mark span {
-  position: absolute;
-  right: calc(100% + 4px);
-  top: -0.65rem;
-  font-size: 0.75rem;
-  white-space: nowrap;
-  color: var(--ink-soft);
-}
-
-.thermo__bulb {
-  width: 30px;
-  height: 30px;
-  margin-top: -2px;
-  border-radius: 50%;
-  background: var(--scarf);
-}
-
-.thermo__value {
-  margin-top: 0.3rem;
-  font: 800 1.35rem/1 var(--display);
-}
-
-/* Plan box ------------------------------------------------------------ */
-
-.plan {
-  padding-bottom: 1.5rem;
-  border-bottom: 1px solid var(--frost);
-}
-
-.plan__ask {
-  display: block;
-  margin-bottom: 0.6rem;
-  font: 700 1.15rem/1.3 var(--display);
-}
-
-.plan__row {
-  display: flex;
-  gap: 0.75rem;
-  max-width: 820px;
-}
-
-.plan__input {
-  flex: 1;
-  min-width: 0;
-  height: 3.1rem;
-  padding: 0 1rem;
-  border: 2px solid var(--ink);
-  border-radius: 10px;
-  background: #fff;
-  font-size: 1.05rem;
-}
-
-.plan__go {
-  height: 3.1rem;
-  padding: 0 1.4rem;
-}
-
-.plan__examples {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-  margin: 0.75rem 0 1.25rem;
-}
-
-.chip--quiet {
-  color: var(--ink-soft);
-  background: transparent;
-}
-
-.chip--quiet:hover {
-  color: var(--ink);
-  background: var(--mist);
-}
-
-.plan .controls {
-  padding-bottom: 0;
-  border-bottom: 0;
+  margin: 0 0 0.4rem;
+  font: 400 1.35rem/1.3 var(--display);
 }
 
 .readout__plan {
-  margin: 0.6rem 0 0;
-  padding-left: 0.75rem;
-  border-left: 3px solid var(--pine);
-  font-weight: 700;
-}
-
-/* Warmth meter and pieces ---------------------------------------------- */
-
-.meter__head {
-  display: flex;
-  align-items: baseline;
-  gap: 0.5rem;
-  margin-bottom: 0.45rem;
-}
-
-.meter__value {
-  font: 800 2rem/1 var(--display);
-  color: var(--scarf);
-}
-
-.meter__track {
-  position: relative;
-  height: 12px;
-  border-radius: 6px;
-  background: var(--mist);
-  border: 1px solid var(--frost);
-}
-
-.meter__fill {
-  position: absolute;
-  inset: 0 auto 0 0;
-  border-radius: 6px;
-  background: var(--scarf);
-  transition: width 0.5s ease-out;
-}
-
-.meter__mark {
-  position: absolute;
-  top: -5px;
-  bottom: -5px;
-  width: 3px;
-  margin-left: -1px;
-  border-radius: 2px;
-  background: var(--ink);
-}
-
-.pieces {
-  list-style: none;
-  margin: 1.25rem 0 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.75rem;
-}
-
-.piece {
-  display: grid;
-  gap: 0.3rem;
-}
-
-.piece__photo {
-  aspect-ratio: 1;
-  display: grid;
-  place-items: center;
-  overflow: hidden;
-  border: 1px solid var(--frost);
+  margin: 0.9rem 0 0;
+  padding: 0.55rem 0.9rem;
+  border: 1px solid var(--line);
   border-radius: 10px;
-  background: #fff;
+  background: var(--panel);
+  color: var(--ice);
 }
 
-.piece__photo .garment {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  padding: 6px;
-}
+/* Chips and segmented controls ----------------------------------------- */
 
-.piece__name {
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.35rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(12, 17, 27, 0.55);
   font-size: 0.85rem;
+  cursor: pointer;
+  transition: border-color 0.2s, color 0.2s;
+}
+
+.chip:hover {
+  border-color: var(--line-strong);
+}
+
+.chip[aria-pressed="false"] {
+  opacity: 0.45;
+  text-decoration: line-through;
+}
+
+.chip--quiet {
+  color: var(--soft);
+}
+
+.chip--quiet:hover {
+  color: var(--text);
+}
+
+.swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1px solid var(--line-strong);
+  flex: none;
+}
+
+.seg {
+  display: flex;
+  padding: 0.2rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(12, 17, 27, 0.6);
+}
+
+.seg button {
+  flex: 1;
+  border: 0;
+  background: none;
+  padding: 0.42rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  cursor: pointer;
+  color: var(--soft);
+}
+
+.seg button[aria-pressed="true"],
+.seg button[aria-selected="true"] {
+  background: var(--text);
+  color: var(--void);
   font-weight: 700;
 }
 
-/* Dressing room ------------------------------------------------------- */
+/* Dressing room -------------------------------------------------------- */
 
 .dressing {
   display: grid;
-  grid-template-columns: 250px minmax(320px, 1fr) 300px;
+  grid-template-columns: 250px minmax(320px, 1fr) 320px;
   gap: 2rem;
   align-items: start;
 }
 
+.shape,
+.detail {
+  padding: 1.25rem;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--panel);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
 .shape__title {
   margin: 0 0 0.2rem;
-  font: 700 1.25rem/1.2 var(--display);
+  font: 500 1.2rem/1.2 var(--display);
 }
 
 .shape__hint {
   margin-bottom: 1rem;
-  font-size: 0.9rem;
+  font-size: 0.88rem;
 }
 
 .shape__row {
@@ -550,46 +520,16 @@ select {
 .shape__label {
   display: flex;
   justify-content: space-between;
-  font-weight: 700;
-  font-size: 0.9rem;
+  font-size: 0.88rem;
 }
 
 .shape__label .muted {
-  font-weight: 400;
+  font-size: 0.85rem;
 }
 
 .shape input[type="range"] {
   width: 100%;
-  accent-color: var(--ink);
-}
-
-.seg {
-  display: flex;
-  border: 1px solid var(--frost);
-  border-radius: 8px;
-  overflow: hidden;
-  background: #fff;
-}
-
-.seg button {
-  flex: 1;
-  border: 0;
-  background: none;
-  padding: 0.45rem 0.4rem;
-  font-size: 0.85rem;
-  cursor: pointer;
-  color: var(--ink-soft);
-}
-
-.seg button + button {
-  border-left: 1px solid var(--frost);
-}
-
-.seg button[aria-pressed="true"],
-.seg button[aria-selected="true"] {
-  background: var(--ink);
-  color: var(--chalk);
-  font-weight: 700;
+  accent-color: var(--ice);
 }
 
 .tones {
@@ -598,23 +538,29 @@ select {
 }
 
 .tone {
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
-  border: 2px solid #fff;
-  box-shadow: 0 0 0 1px var(--frost);
+  border: 2px solid var(--void);
+  box-shadow: 0 0 0 1px var(--line-strong);
   cursor: pointer;
 }
 
 .tone[aria-pressed="true"] {
-  box-shadow: 0 0 0 2px var(--ink);
+  box-shadow: 0 0 0 2px var(--ice);
 }
 
 .stage {
-  background: linear-gradient(180deg, #fbfcfd 0%, #f2f5f7 100%);
-  border: 1px solid var(--frost);
-  border-radius: 14px;
-  padding: 0.9rem 0.9rem 1rem;
+  position: relative;
+  padding: 1rem 1rem 1.1rem;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background:
+    radial-gradient(60% 50% at 50% 40%, rgba(207, 227, 245, 0.08), transparent 70%),
+    rgba(8, 11, 18, 0.7);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 30px 80px rgba(0, 0, 0, 0.5);
 }
 
 .seg--outfits {
@@ -625,18 +571,18 @@ select {
 .figure {
   display: block;
   width: 100%;
-  max-height: 560px;
+  max-height: 580px;
   margin: 0.5rem auto 0.25rem;
 }
 
 .fig-layer {
-  animation: put-on 0.45s ease-out both;
+  animation: put-on 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
 @keyframes put-on {
   from {
     opacity: 0;
-    transform: translateY(-14px);
+    transform: translateY(-16px);
   }
   to {
     opacity: 1;
@@ -649,120 +595,233 @@ select {
   flex-wrap: wrap;
   align-items: center;
   gap: 0.4rem 0.5rem;
-  padding-top: 0.75rem;
-  border-top: 1px solid var(--mist);
+  padding-top: 0.8rem;
+  border-top: 1px solid var(--line);
 }
 
 .layers__title {
-  font-weight: 700;
-  font-size: 0.9rem;
+  font-size: 0.85rem;
+  color: var(--faint);
   margin-right: 0.25rem;
 }
 
 .layers__hint {
   margin-left: auto;
-  font-size: 0.85rem;
+  font-size: 0.82rem;
+  color: var(--faint);
 }
 
-.chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  padding: 0.25rem 0.6rem;
-  border: 1px solid var(--frost);
-  border-radius: 999px;
-  background: #fff;
-  font-size: 0.85rem;
-  cursor: pointer;
+/* Warmth meter and pieces ---------------------------------------------- */
+
+.meter__head {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  margin-bottom: 0.55rem;
 }
 
-.chip[aria-pressed="false"] {
-  opacity: 0.45;
-  text-decoration: line-through;
+.meter__value {
+  font: 300 2.4rem/1 var(--display);
+  color: var(--ember);
 }
 
-.detail .outfit__body {
-  grid-template-columns: 1fr auto;
+.meter__track {
+  position: relative;
+  height: 8px;
+  border-radius: 4px;
+  background: rgba(214, 229, 243, 0.08);
 }
 
-/* Buy next ------------------------------------------------------------ */
+.meter__fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 4px;
+  background: linear-gradient(90deg, var(--ice), var(--ember));
+  box-shadow: 0 0 16px var(--ember-soft);
+  transition: width 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.meter__mark {
+  position: absolute;
+  top: -6px;
+  bottom: -6px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--text);
+}
+
+.pieces {
+  list-style: none;
+  margin: 1.25rem 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.7rem;
+}
+
+.piece {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.piece__photo {
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #f1f3f5;
+}
+
+.piece__photo .garment {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  padding: 6px;
+}
+
+.piece__name {
+  font-size: 0.82rem;
+  color: var(--soft);
+}
+
+.outfit__why {
+  margin: 1.1rem 0 0;
+  color: var(--soft);
+  max-width: var(--measure);
+}
+
+.outfit__style {
+  margin: 1rem 0 0;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--line);
+  color: var(--text);
+}
+
+.stack {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* Buy next ------------------------------------------------------------- */
 
 .buynext {
-  margin-top: 3rem;
-  padding-top: 1.25rem;
-  border-top: 1px solid var(--frost);
+  margin-top: 4rem;
+  padding-top: 2rem;
+  border-top: 1px solid var(--line);
 }
 
 .buynext__title {
-  margin: 0 0 0.2rem;
-  font: 700 1.4rem/1.2 var(--display);
+  margin: 0 0 0.3rem;
+  font: 300 2rem/1.1 var(--display);
+  letter-spacing: -0.02em;
 }
 
 .buynext__list {
   list-style: none;
-  margin: 1.1rem 0 0;
+  margin: 1.5rem 0 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-  gap: 1rem 2.5rem;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 1rem;
 }
 
 .buynext__item {
   display: grid;
-  grid-template-columns: 72px 1fr;
+  grid-template-columns: 76px 1fr;
   gap: 1rem;
   align-items: start;
+  padding: 1.1rem;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--panel);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
 }
 
 .buynext__shape .garment {
-  width: 72px;
-  height: 72px;
+  width: 76px;
+  height: 76px;
   padding: 8px;
-  border-radius: 10px;
-  border: 1px dashed var(--frost);
-  background: #fff;
+  border-radius: 12px;
+  border: 1px dashed rgba(5, 7, 12, 0.25);
+  background: #f1f3f5;
 }
 
 .buynext__name {
-  margin: 0.15rem 0 0.2rem;
+  margin: 0.1rem 0 0.25rem;
   font-weight: 700;
 }
 
 .buynext__why {
   margin: 0;
-  color: var(--ink-soft);
-  max-width: 52ch;
+  color: var(--soft);
+  font-size: 0.95rem;
 }
 
-/* Wardrobe ------------------------------------------------------------ */
+.buynext__shops {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.75rem;
+}
+
+.shop {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.35rem 0.8rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  color: var(--text);
+  font-size: 0.85rem;
+  text-decoration: none;
+}
+
+.shop:hover {
+  border-color: var(--ice);
+  background: rgba(207, 227, 245, 0.06);
+}
+
+.shop__note {
+  margin: 0.45rem 0 0;
+  font-size: 0.78rem;
+  color: var(--faint);
+}
+
+/* Wardrobe ------------------------------------------------------------- */
 
 .uploader {
-  margin-bottom: 2.5rem;
+  margin-bottom: 3rem;
 }
 
 .dropzone {
   display: grid;
   justify-items: start;
   gap: 0.5rem;
-  padding: 1.5rem;
-  border: 2px dashed var(--frost);
-  border-radius: 12px;
-  background: #fff;
+  padding: 2rem;
+  border: 1px dashed var(--line-strong);
+  border-radius: 20px;
+  background: var(--panel);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
 }
 
 .dropzone.is-dragging {
-  border-color: var(--pine);
-  background: var(--mist);
+  border-color: var(--ice);
+  background: rgba(207, 227, 245, 0.06);
 }
 
 .dropzone__title {
   margin: 0;
-  font: 700 1.3rem/1.2 var(--display);
+  font: 400 1.6rem/1.2 var(--display);
 }
 
 .dropzone__hint {
-  margin: 0 0 0.4rem;
-  color: var(--ink-soft);
+  margin: 0 0 0.5rem;
+  color: var(--soft);
   max-width: var(--measure);
 }
 
@@ -771,16 +830,17 @@ select {
   margin: 1rem 0 0;
   padding: 0;
   display: grid;
-  gap: 0.35rem;
+  gap: 0.4rem;
 }
 
 .jobs li {
   display: flex;
   flex-wrap: wrap;
   gap: 0.25rem 1rem;
-  padding: 0.45rem 0.75rem;
-  background: var(--mist);
-  border-radius: 6px;
+  padding: 0.55rem 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
 }
 
 .jobs__name {
@@ -788,30 +848,30 @@ select {
 }
 
 .jobs .is-done {
-  border-left: 4px solid var(--pine);
+  border-left: 3px solid var(--ice);
 }
 
 .jobs .is-error {
-  border-left: 4px solid var(--scarf);
+  border-left: 3px solid var(--ember);
 }
 
 .shelf {
-  margin-bottom: 2.25rem;
+  margin-bottom: 2.75rem;
 }
 
 .shelf__title {
   display: flex;
   align-items: baseline;
-  gap: 0.5rem;
-  margin: 0 0 0.9rem;
-  padding-bottom: 0.4rem;
-  border-bottom: 1px solid var(--frost);
-  font: 700 1.25rem/1.2 var(--display);
+  gap: 0.6rem;
+  margin: 0 0 1rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--line);
+  font: 400 1.35rem/1.2 var(--display);
 }
 
 .shelf__count {
-  font: 400 0.95rem var(--body);
-  color: var(--ink-soft);
+  font: 400 0.9rem var(--body);
+  color: var(--faint);
 }
 
 .shelf__items {
@@ -819,19 +879,27 @@ select {
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
-  gap: 1.25rem;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 1.1rem;
 }
 
 .tile {
   display: grid;
   gap: 0.3rem;
+  padding: 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--panel);
+  transition: border-color 0.2s;
+}
+
+.tile:hover {
+  border-color: var(--line-strong);
 }
 
 .tile__photo {
   aspect-ratio: 1;
-  background: #fff;
-  border: 1px solid var(--frost);
+  background: #f1f3f5;
   border-radius: 10px;
   display: grid;
   place-items: center;
@@ -850,7 +918,7 @@ select {
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
-  margin-top: 0.25rem;
+  margin-top: 0.3rem;
 }
 
 .tile__name {
@@ -861,16 +929,8 @@ select {
   display: flex;
   align-items: center;
   gap: 0.4rem;
-  font-size: 0.9rem;
-  color: var(--ink-soft);
-}
-
-.swatch {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  border: 1px solid var(--frost);
-  flex: none;
+  font-size: 0.85rem;
+  color: var(--soft);
 }
 
 .tile__remove {
@@ -878,14 +938,14 @@ select {
   border: 0;
   background: none;
   padding: 0.15rem 0;
-  font-size: 0.875rem;
-  color: var(--ink-soft);
+  font-size: 0.82rem;
+  color: var(--faint);
   text-decoration: underline;
   cursor: pointer;
 }
 
 .tile__remove:hover {
-  color: var(--scarf);
+  color: var(--ember);
 }
 
 .warmth {
@@ -894,26 +954,28 @@ select {
 }
 
 .warmth__dot {
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
-  background: var(--frost);
+  background: rgba(214, 229, 243, 0.15);
 }
 
 .warmth__dot.is-on {
-  background: var(--scarf);
+  background: var(--ember);
 }
 
-/* Footer -------------------------------------------------------------- */
+/* Footer --------------------------------------------------------------- */
 
 .footer {
-  max-width: 1120px;
+  max-width: 1200px;
   margin: 0 auto;
-  padding: 1.5rem 1.25rem 2.5rem;
-  border-top: 1px solid var(--frost);
-  color: var(--ink-soft);
-  font-size: 0.9rem;
+  padding: 1.75rem 1.5rem 3rem;
+  border-top: 1px solid var(--line);
+  color: var(--faint);
+  font-size: 0.88rem;
 }
+
+/* Responsive ------------------------------------------------------------ */
 
 @media (max-width: 1080px) {
   .dressing {
@@ -929,27 +991,87 @@ select {
   .dressing {
     grid-template-columns: 1fr;
   }
+  .hero {
+    min-height: auto;
+    padding-top: 2.5rem;
+  }
 }
 
 @media (max-width: 560px) {
-  .controls .field,
-  .controls .button {
-    width: 100%;
-  }
   .plan__row {
     flex-direction: column;
+    border-radius: 18px;
   }
-  .readout {
-    margin-top: 1.5rem;
+  .controls .field {
+    width: 100%;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .thermo__fill,
-  .meter__fill {
+  .meter__fill,
+  .tile,
+  .button {
     transition: none;
   }
   .fig-layer {
     animation: none;
   }
+}
+
+/* build presets: two rows in the narrow shape panel */
+.shape .seg {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.2rem;
+  border-radius: 14px;
+}
+
+.shape .seg button {
+  border-radius: 10px;
+}
+
+/* AI stylist notes ------------------------------------------------------ */
+
+.detail__title {
+  margin: 0 0 0.9rem;
+  font: 400 1.5rem/1.1 var(--display);
+  letter-spacing: -0.02em;
+}
+
+.stylist {
+  margin-top: 1.1rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(207, 227, 245, 0.07), rgba(255, 123, 84, 0.04));
+}
+
+.stylist p {
+  margin: 0;
+  font-size: 0.94rem;
+}
+
+.stylist p + p {
+  margin-top: 0.6rem;
+}
+
+.stylist__label {
+  display: block;
+  margin-bottom: 0.1rem;
+  font-size: 0.75rem;
+  color: var(--faint);
+}
+
+.vibes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.vibe {
+  padding: 0.1rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 0.75rem;
+  color: var(--soft);
 }
