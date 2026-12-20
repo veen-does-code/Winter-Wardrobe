@@ -42,7 +42,6 @@ export default function App() {
         </div>
       </header>
       <main className="page">
-        {tab === "wardrobe" && <h1 className="headline">Your clothes, sorted by layer.</h1>}
         {usingSampleData && (
           <p className="notice">Showing sample clothes. Connect the API to use your own wardrobe.</p>
         )}
