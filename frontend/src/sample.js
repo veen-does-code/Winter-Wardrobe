@@ -65,6 +65,7 @@ export function sampleOutfits({ city = "Delhi", describe = "", tempC }) {
   return {
     weather: { city, tempC: t, feelsLikeMinC: t, source: tempC !== undefined ? "override" : "sample" },
     occasion,
+    reply: `For ${occasion} at ${Math.round(t)} °C, these three keep you warm without looking bulky. Start with the first one.`,
     targetWarmth: Math.round(target * 10) / 10,
     itemCount: sampleItems.length,
     outfits,

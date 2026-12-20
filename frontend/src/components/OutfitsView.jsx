@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
-import { getOutfits, listItems } from "../api.js";
+import { getOutfits, listItems, markWorn, wornToday } from "../api.js";
 import { LAYER_ORDER, UNDERTONES, categoryName } from "../labels.js";
 
 const EXAMPLES = [
-  "Dinner date on a rooftop, smart casual",
-  "Job interview, want to look sharp",
-  "College fest with friends, something comfy",
-  "Cousin's sangeet, dressy",
+  "What should I wear to a dinner date?",
+  "Give me three outfits using my blue jeans",
+  "Can I style my black trousers differently?",
+  "Something I didn't wear yesterday",
+  "Friend's wedding, need to look formal",
   "Weekend trek, mostly outdoors",
 ];
 import Figure, { BUILDS, DEFAULT_SHAPE, SKIN_TONES } from "./Figure.jsx";
@@ -54,6 +55,10 @@ function OutfitDetail({ outfit, target, photos }) {
   const items = [...outfit.items].sort(
     (a, b) => LAYER_ORDER.indexOf(a.layer) - LAYER_ORDER.indexOf(b.layer)
   );
+  const ids = outfit.items.map((i) => i.itemId);
+  const sameAs = (list) => list.length === ids.length && ids.every((id) => list.includes(id));
+  const [wearing, setWearing] = useState(() => sameAs(wornToday()));
+  useEffect(() => { setWearing(sameAs(wornToday())); }, [outfit]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="detail">
       {outfit.title && <h3 className="detail__title">{outfit.title}</h3>}
@@ -73,6 +78,10 @@ function OutfitDetail({ outfit, target, photos }) {
         </div>
       )}
       <p className="outfit__why">{outfit.explanation}</p>
+      <button type="button" className="button button--ghost wear" aria-pressed={wearing}
+        onClick={() => { markWorn(ids); setWearing(true); }}>
+        {wearing ? "Wearing this today" : "I'm wearing this today"}
+      </button>
     </div>
   );
 }
@@ -250,16 +259,16 @@ export default function OutfitsView() {
       <form className="plan hero" onSubmit={run}>
         <h1 className="hero__title">Dress for the cold<br />in clothes you already own.</h1>
         <p className="hero__lede">
-          Say where you're going. It reads tonight's forecast, layers your own clothes
-          base to outer, and styles them for the plan.
+          Ask it anything, like you'd ask a friend. It reads tonight's forecast, finds every
+          outfit in your wardrobe that's warm enough, and an AI stylist picks and styles the best three.
         </p>
-        <label className="plan__ask" htmlFor="describe">Where are you going, and how do you want to look?</label>
+        <label className="plan__ask" htmlFor="describe">Ask your stylist: where you're going, or what you want to wear</label>
         <div className="plan__row">
           <input id="describe" className="plan__input" value={describe}
             onChange={(e) => setDescribe(e.target.value)}
-            placeholder="e.g. Dinner on a rooftop, smart casual" />
+            placeholder="e.g. Three outfits with my blue jeans" />
           <button className="button plan__go" type="submit" disabled={busy}>
-            {busy ? "Dressing you…" : "Get outfits"}
+            {busy ? "Styling you…" : "Ask"}
           </button>
         </div>
         <div className="plan__examples" aria-label="Examples">
@@ -313,6 +322,10 @@ export default function OutfitsView() {
             {result.plan?.summary && <p className="readout__plan">{result.plan.summary}</p>}
           </div>
         </header>
+      )}
+
+      {result?.reply && (
+        <p className="reply" aria-live="polite"><span className="reply__who">Stylist</span>{result.reply}</p>
       )}
 
       {result?.message && <p className="notice">{result.message}</p>}

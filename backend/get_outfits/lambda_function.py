@@ -241,7 +241,8 @@ NEUTRAL_NAMES = {"black", "grey", "gray", "white", "silver"}
 
 
 def _rgb(h):
-    h = (h or "#8a939b").lstrip("#").ljust(6, "0")[:6]
+    h = (h or "#8a939b").lstrip("#")
+    h = "".join(c * 2 for c in h) if len(h) == 3 else h.ljust(6, "0")[:6]
     return [int(h[k:k + 2], 16) for k in (0, 2, 4)]
 
 
@@ -299,25 +300,86 @@ def _describe_item(i):
     return f"{colour} {extra} {nice(i['category'])}".replace("  ", " ").strip() + (f" ({vibe})" if vibe else "")
 
 
-STYLIST_PROMPT = """You are a sharp, friendly stylist for Gen Z (18-26) in India.
-Plan: "{plan}". Weather: feels like {feels} °C. Skin undertone: {undertone}.
-Their wardrobe: {wardrobe}.
-Outfits already chosen for warmth and occasion (do NOT swap pieces):
+STYLIST_PROMPT = """You are a sharp, friendly stylist for Gen Z (18-26) in India, chatting with a user.
+They asked: "{plan}"
+Weather: feels like {feels} °C. Skin undertone: {undertone}.
+Their whole wardrobe: {wardrobe}.
+{worn}
+Every outfit below is already checked for warmth, layer order and occasion. You may ONLY pick from this list, by number:
 {outfits}
 
+Pick the 3 outfits (fewer only if fewer exist) that best answer what they asked: if they name a piece, use it;
+if they want something different, vary it; if they want to avoid pieces, avoid them. Prefer variety.
+If what they asked for can't be done with their clothes or this weather/occasion, say why in the reply and pick the closest.
+
 Reply with JSON only:
-{{"outfits": [one object per outfit, same order:
-   {{"title": 2-4 word name with personality (no emojis),
+{{"reply": one or two warm, direct sentences answering them like a stylist friend (no emojis, under 40 words),
+ "outfits": [one object per pick, best first:
+   {{"n": the outfit number from the list,
+     "title": 2-4 word name with personality (no emojis),
      "styleNote": one or two sentences on HOW to wear it right now: tuck, cuff, roll, layering what shows, fit, shoes, one small accessory if it helps,
      "colourNote": one sentence on why these colours work together and with a {undertone} undertone (name the colours)}}],
- "gaps": [up to 3 specific pieces to buy that would upgrade outfits for THIS plan and weather and fit their wardrobe's colours:
+ "gaps": [up to 3 specific pieces to buy that would upgrade outfits for THIS request and weather and fit their wardrobe's colours:
    {{"item": specific piece with colour, fit and material (e.g. "charcoal oversized wool-blend overshirt"),
      "layer": one of ["base","mid","outer","bottom","footwear","accessory"],
      "hex": "#rrggbb" main colour,
      "why": one sentence naming which of their pieces it pairs with,
-     "query": short shopping search query for it}}]}}
+     "query": short gender-neutral shopping search query for it}}]}}
 Be specific and current, not generic. No brand names. Keep each note under 35 words."""
 
+MAX_CANDIDATES = 40
+
+
+def candidate_outfits(ranked):
+    """A shortlist for the AI: the best overall, plus the best few that use
+    each piece, so a request like 'with my jeans' always has options."""
+    seen, picked = set(), []
+
+    def add(o):
+        key = frozenset(id(i) for i in o["items"])
+        if key not in seen:
+            seen.add(key)
+            picked.append(o)
+
+    for o in ranked[:20]:
+        add(o)
+    pieces = {id(i): i for o in ranked for i in o["items"]}
+    for pid in pieces:
+        for o in [o for o in ranked if any(id(i) == pid for i in o["items"])][:2]:
+            add(o)
+    return picked[:MAX_CANDIDATES]
+
+
+def ai_stylist(request_text, feels, undertone, items, candidates, worn=()):
+    """Gemini picks up to 3 of the engine's valid outfits and styles them.
+    Returns (picked outfits, notes, gaps, reply) or None."""
+    if not GEMINI_KEY or not candidates:
+        return None
+    worn = set(worn)
+    tag = lambda i: _describe_item(i) + (" [worn yesterday]" if i.get("itemId") in worn else "")
+    wardrobe = "; ".join(tag(i) for i in items[:40])
+    lines = [f"{n}. " + ", ".join(tag(i) for i in o["items"]) for n, o in enumerate(candidates, 1)]
+    res = gemini_json(STYLIST_PROMPT.format(
+        plan=(request_text or "what should I wear today?").replace('"', "'")[:300],
+        feels=r0(feels), undertone=undertone or "unknown", wardrobe=wardrobe,
+        worn="Pieces marked [worn yesterday] were worn yesterday." if worn else "",
+        outfits="\n".join(lines)))
+    if not isinstance(res, dict):
+        return None
+    picked, notes, used = [], [], set()
+    for o in res.get("outfits") or []:
+        try:
+            n = int(o.get("n")) - 1
+        except (TypeError, ValueError, AttributeError):
+            continue
+        if 0 <= n < len(candidates) and n not in used:
+            used.add(n)
+            picked.append(candidates[n])
+            notes.append(o)
+        if len(picked) == TOP_N:
+            break
+    reply = res.get("reply") if isinstance(res.get("reply"), str) else ""
+    return picked, notes, res.get("gaps") or [], reply.strip()[:300]
 
 def shop_links(query):
     q = query.strip()
@@ -329,19 +391,6 @@ def shop_links(query):
          "url": f"https://www.myntra.com/{_q(slug)}?rawQuery={_q(q)}"},
     ]
 
-
-def ai_stylist(plan_text, feels, undertone, items, outfits):
-    if not GEMINI_KEY or not outfits:
-        return None
-    wardrobe = "; ".join(_describe_item(i) for i in items[:40])
-    lines = []
-    for n, o in enumerate(outfits, 1):
-        lines.append(f"{n}. " + ", ".join(_describe_item(i) for i in o["items"]))
-    res = gemini_json(STYLIST_PROMPT.format(
-        plan=(plan_text or "a regular winter day").replace('"', "'")[:300],
-        feels=r0(feels), undertone=undertone or "unknown",
-        wardrobe=wardrobe, outfits="\n".join(lines)), temperature=0.6)
-    return res if isinstance(res, dict) else None
 
 # --------------------------------------------------------------------------
 
@@ -787,15 +836,21 @@ def lambda_handler(event, context):
         feels = round(feels - OUTDOOR_CHILL_C, 1)
     target = target_warmth(feels)
     items = load_items(user_id)
-    outfits, reason = build_outfits(items, feels, occasion, undertone, style)
+    worn = [w for w in (p.get("worn") or "").split(",") if w][:30]
+    ranked, reason = all_valid_outfits(items, feels, occasion, undertone, style)
+    ranked.sort(key=lambda o: o["score"], reverse=True)
+    outfits = pick_diverse(ranked, TOP_N) if ranked else []
 
     gaps = find_gaps(items, feels, occasion, undertone, bool(outfits), style) if items else []
     for g in gaps:
         g["shops"] = shop_links(g["label"])
-    styled = ai_stylist(describe if plan else None, feels, undertone, items, outfits)
-    notes = (styled or {}).get("outfits") or []
+    styled = ai_stylist(describe if plan else None, feels, undertone, items,
+                        candidate_outfits(ranked), worn) if ranked else None
+    notes, reply = [], ""
+    if styled and styled[0]:
+        outfits, notes, _, reply = styled
     ai_gaps = []
-    for g in (styled or {}).get("gaps") or []:
+    for g in (styled[2] if styled else []):
         if not isinstance(g, dict) or not g.get("item"):
             continue
         layer = g.get("layer") if g.get("layer") in ("base", "mid", "outer", "bottom", "footwear", "accessory") else "base"
@@ -831,6 +886,7 @@ def lambda_handler(event, context):
         "outfits": out,
         "message": reason,
         "gaps": gaps,
+        "reply": reply,
         "ai": bool(styled) or bool(plan and plan.get("source") == "gemini"),
         "plan": ({**plan, "feelsLikeC": feels, "summary": describe_plan(plan, feels)}
                  if plan else None),
