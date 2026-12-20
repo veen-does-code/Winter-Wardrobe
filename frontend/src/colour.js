@@ -11,7 +11,23 @@ const rgb = (hex) => {
 };
 const toHex = (c) => "#" + c.map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, "0")).join("");
 
+// Denim is almost always blue, but Rekognition often calls it grey. Grey
+// jeans that aren't near-black are drawn as denim of the same lightness.
+const DARK_DENIM = [44, 62, 92];
+const LIGHT_DENIM = [150, 172, 204];
+
 export function displayColour(item) {
+  const base = rawColour(item);
+  if (item?.category !== "jeans") return base;
+  const [r, g, b] = rgb(base);
+  const grey = 0.299 * r + 0.587 * g + 0.114 * b;
+  const sat = Math.max(r, g, b) - Math.min(r, g, b);
+  if (sat > 40 || grey < 45) return base; // already coloured, or truly black
+  const t = Math.min(1, Math.max(0, (grey - 45) / 160));
+  return toHex(DARK_DENIM.map((v, k) => v + (LIGHT_DENIM[k] - v) * t));
+}
+
+function rawColour(item) {
   const cols = (item?.colors || []).filter((c) => c && c.hex);
   if (!cols.length) return "#8a939b";
   if (cols.length === 1 || cols[0].percent === undefined) {

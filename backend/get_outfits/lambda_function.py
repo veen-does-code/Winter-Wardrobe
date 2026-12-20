@@ -24,6 +24,7 @@ Environment variables:
 """
 
 import itertools
+import math
 import json
 import os
 import urllib.parse
@@ -92,6 +93,7 @@ OCCASION_WORDS = [  # first match wins, so specific events come first
     ("night out", ["date", "dinner", "party", "club", "bar", "pub", "concert", "gig",
                    "night out", "new year", "christmas", "diwali", "restaurant", "cafe"]),
     ("casual",    ["casual", "hangout", "hang out", "movie", "mall", "shopping", "coffee",
+                   "zoo", "safari", "park", "picnic", "sightseeing", "trip", "tour",
                    "walk", "market", "friends", "errand", "brunch", "home"]),
 ]
 FORMAL_WORDS = ["formal", "dressy", "elegant", "sharp", "classy", "suit", "blazer",
@@ -101,6 +103,8 @@ SMART_WORDS = ["smart", "smart casual", "neat", "presentable", "semi formal", "s
 CASUAL_WORDS = ["casual", "relaxed", "comfy", "comfortable", "chill", "laid back",
                 "laid-back", "lazy", "sporty", "simple"]
 OUTDOOR_WORDS = ["outdoor", "outdoors", "outside", "open air", "open-air", "rooftop",
+                 "zoo", "safari", "park", "picnic", "sightseeing", "tour", "fair",
+                 "mela", "festival", "boating", "lake", "fort", "temple", "ride",
                  "terrace", "walk", "trek", "hike", "bonfire", "camping", "street",
                  "market", "stadium", "beach", "garden", "lawn", "bike", "scooter"]
 INDOOR_WORDS = ["indoor", "indoors", "inside", "mall", "office", "restaurant", "cinema",
@@ -154,7 +158,7 @@ def describe_plan(plan, feels_c):
     if plan["style"]:
         parts.append(f"{plan['style']} style")
     if plan["outdoors"]:
-        parts.append(f"mostly outdoors, so it'll feel about {feels_c:.0f}\u00a0°C")
+        parts.append(f"mostly outdoors, so it'll feel about {r0(feels_c)}\u00a0°C")
     if plan["city"]:
         parts.append(f"in {plan['city']}")
     return ", ".join(parts) + "."
@@ -198,6 +202,11 @@ def get_weather(city):
 # --------------------------------------------------------------------------
 # Rules and scoring
 # --------------------------------------------------------------------------
+
+def r0(x):
+    """Round half up (16.5 -> 17), matching Math.round in the web app."""
+    return int(math.floor(x + 0.5))
+
 
 def target_warmth(feels_c):
     """Upper-body warmth needed: 0 at 25 °C, 4 at 15 °C, 8 at 5 °C, 12 at -5 °C."""
@@ -351,7 +360,7 @@ def all_valid_outfits(items, feels_c, occasion, undertone, style=None):
                       + sorted([i["warmth"] for i in by["mid"]], reverse=True)[:1]
                       + [max(i["warmth"] for i in by["base"])])
         if warmest < target - 1:
-            return [], (f"It feels like {feels_c:.0f}\u00a0°C. Your warmest layers aren't enough; "
+            return [], (f"It feels like {r0(feels_c)}\u00a0°C. Your warmest layers aren't enough; "
                         "add a sweater or a heavier jacket.")
         return [], "No combination fits. Try another occasion or add more items."
     return results, None
@@ -444,9 +453,9 @@ def find_gaps(items, feels_c, occasion, undertone, have_outfits_tonight, style=N
         elif tonight:
             why = f"{n(tonight)} more {occasion} outfit{'s' if tonight != 1 else ''} for tonight"
         else:
-            why = f"Nothing new tonight, but {n(colder)} outfit{'s' if colder != 1 else ''} for a night around {cold_c:.0f}\u00a0°C"
+            why = f"Nothing new tonight, but {n(colder)} outfit{'s' if colder != 1 else ''} for a night around {r0(cold_c)}\u00a0°C"
         if tonight and colder:
-            why += f", and {n(colder)} for a night around {cold_c:.0f}\u00a0°C"
+            why += f", and {n(colder)} for a night around {r0(cold_c)}\u00a0°C"
         if partners:
             why += ". Pairs with your " + " and ".join(nice(c) for c in partners[:2])
         gaps.append({"label": label, "layer": layer, "hex": hexc,
@@ -479,14 +488,14 @@ def explain(outfit, feels_c, target, city, occasion):
     names = {i["layer"]: nice(i["category"]) for i in outfit["items"]}
     layers = [names[l] for l in ("base", "mid", "outer") if l in names]
     parts = []
-    where = f"Feels like {feels_c:.0f}\u00a0°C in {city}"
+    where = f"Feels like {r0(feels_c)}\u00a0°C in {city}"
     if len(layers) == 1:
         parts.append(f"{where}, so a single {layers[0]} is enough.")
     elif len(layers) == 2:
         parts.append(f"{where}, so a {layers[0]} with a {layers[1]} on top.")
     else:
         parts.append(f"{where}, so three layers: {layers[0]}, {layers[1]} and a {layers[2]} on top.")
-    parts.append(f"Warmth {outfit['warmth']} vs about {target:.0f} needed.")
+    parts.append(f"Warmth {outfit['warmth']} vs about {r0(target)} needed.")
     kind = outfit["colourKind"]
     if kind == "neutral":
         parts.append("All neutral colours, so everything goes together.")
