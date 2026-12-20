@@ -68,6 +68,9 @@ LEVEL = {"casual": 0, "smart": 1, "ethnic": 1, "formal": 2}
 TAILORED = {"blazer", "suit"}                  # sharp outer layers
 SPORTY_MIDS = {"hoodie", "sweatshirt", "fleece"}
 CASUAL_SHOES = {"boots", "sneakers"}
+TAILORED_SHOE_PENALTY = {"boots": 0.5, "sneakers": 1.0}  # blazer without dress shoes
+TAILORED_BONUS = 3.5   # a blazer is what "formal" means to most people
+FORMAL_OCCASIONS = {"wedding", "office"}
 CLASH_PENALTY = 2.5                            # formal and casual pieces mixed
 ACCESSORY_ALWAYS_OK_BELOW_C = 5.0              # below this a scarf is never overkill
 
@@ -234,8 +237,63 @@ def ai_plan(text):
             "city": city, "matched": [], "vibe": str(p.get("vibe") or "")[:40], "source": "gemini"}
 
 
+NEUTRAL_NAMES = {"black", "grey", "gray", "white", "silver"}
+
+
+def _rgb(h):
+    h = (h or "#8a939b").lstrip("#").ljust(6, "0")[:6]
+    return [int(h[k:k + 2], 16) for k in (0, 2, 4)]
+
+
+def colour_name(i):
+    """Rekognition calls most things 'grey'. Gemini-tagged items keep their
+    name; for the rest, name the blended shade (same rules as the site)."""
+    cols = [c for c in (i.get("colors") or []) if c.get("hex")]
+    if i.get("aiLook") and cols:
+        return cols[0].get("name", "")
+    if not cols:
+        return ""
+    top = [c for c in cols[:3] if float(c.get("percent", 100)) >= 5] or cols[:1]
+    tot = sum(float(c.get("percent", 100)) for c in top) or 1
+    raw = [sum(_rgb(c["hex"])[k] * float(c.get("percent", 100)) for c in top) / tot for k in range(3)]
+    neutral = sum(float(c.get("percent", 100)) for c in top
+                  if str(c.get("name", "")).lower() in NEUTRAL_NAMES) / tot >= 0.6
+    mix = raw
+    if neutral:
+        g = 0.299 * raw[0] + 0.587 * raw[1] + 0.114 * raw[2]
+        keep = 0.25 if g < 90 else 0.6
+        mix = [g + (v - g) * keep for v in raw]
+    mx, mn = max(mix), min(mix)
+    light = (mx + mn) / 2 / 255
+    sat = 0 if mx == mn else (mx - mn) / 255 / (1 - abs(2 * light - 1) or 1)
+    if i.get("category") == "jeans":
+        return "dark denim" if light < 0.3 else "light wash denim" if light > 0.55 else "mid blue denim"
+    if light < 0.2:
+        return "black"
+    if sat < 0.12 or mx - mn < 18:
+        if light > 0.35 and raw[2] - raw[0] >= 18 and raw[2] >= raw[1]:
+            return "light blue-grey" if light > 0.62 else "blue-grey"
+        return ("white" if light > 0.82 else "light grey" if light > 0.62
+                else "charcoal" if light < 0.32 else "grey")
+    r, g, b = mix
+    if mx == r:
+        h = ((g - b) / (mx - mn)) % 6
+    elif mx == g:
+        h = (b - r) / (mx - mn) + 2
+    else:
+        h = (r - g) / (mx - mn) + 4
+    h = (h * 60 + 360) % 360
+    if 15 <= h < 50 and light > 0.5 and sat < 0.65:
+        return "camel"
+    hue = ("red" if h < 15 or h >= 345 else ("brown" if light < 0.45 else "orange") if h < 40
+           else ("olive" if light < 0.45 else "yellow") if h < 65 else "green" if h < 165
+           else "teal" if h < 195 else "blue" if h < 255 else "purple" if h < 290 else "pink")
+    muted = "slate blue" if sat < 0.3 and hue == "blue" else f"muted {hue}" if sat < 0.3 else hue
+    return f"dark {muted}" if light < 0.3 else f"light {muted}" if light > 0.7 else muted
+
+
 def _describe_item(i):
-    colour = (i.get("colors") or [{}])[0].get("name", "")
+    colour = colour_name(i)
     extra = " ".join(str(i.get(k, "")) for k in ("fit", "pattern", "material") if i.get(k))
     vibe = ", ".join(i.get("vibe") or [])
     return f"{colour} {extra} {nice(i['category'])}".replace("  ", " ").strip() + (f" ({vibe})" if vibe else "")
@@ -390,10 +448,19 @@ def style_clash(outfit):
         # chunky boots, or a casual scarf/beanie.
         if cats.get("mid") in SPORTY_MIDS:
             return True, 0.0
-        if cats.get("footwear") in CASUAL_SHOES:
-            return True, 0.0
         if any(i["layer"] == "accessory" for i in outfit):
             return True, 0.0
+        # Without dress shoes, dark boots or clean sneakers still work under
+        # a blazer (a common modern look), just not as well as dress shoes.
+        shoes = cats.get("footwear")
+        penalty = TAILORED_SHOE_PENALTY.get(shoes, 0.0)
+        # A knit under a blazer reads smart whatever it was tagged as.
+        levels = [LEVEL.get(i["formality"], 0) for i in outfit
+                  if i["layer"] not in ("accessory", "footwear")
+                  and not (i["layer"] == "mid" and i["category"] in SMART_KNITS)]
+        if levels and max(levels) - min(levels) >= 2:
+            penalty += CLASH_PENALTY
+        return False, penalty
     levels = [LEVEL.get(i["formality"], 0) for i in outfit if i["layer"] != "accessory"]
     if levels and max(levels) - min(levels) >= 2:
         return False, CLASH_PENALTY
@@ -462,13 +529,22 @@ def all_valid_outfits(items, feels_c, occasion, undertone, style=None):
             if style in ("smart", "formal") and any(i["category"] in SPORTY_MIDS for i in outfit):
                 continue  # no hoodies when they asked to look smart
 
-            warm_fit = -abs(w - (target + 1))  # aim slightly above target
+            formal_plan = style == "formal" or (style is None and occasion in FORMAL_OCCASIONS)
+            w_fit = w
+            if formal_plan and outer and outer["category"] in TAILORED and w > target + 1:
+                # a blazer at a wedding is worn for the look (and the hall's AC),
+                # so its warmth on a hot night isn't held against it
+                w_fit = max(target + 1, w - outer["warmth"])
+            warm_fit = -abs(w_fit - (target + 1))  # aim slightly above target
             c_score, c_kind = colour_score(outfit)
             occ = sum(1 for i in outfit if i["formality"] in allowed
                       and i["layer"] not in LOOSE_LAYERS) * 0.3
             shoe_bonus = 1.0 if (cold and shoes and shoes["category"] == "boots") else 0.0
             style_fit = (0.5 * sum(1 for i in outfit if i["formality"] == style
                                    and i["layer"] not in LOOSE_LAYERS) if style else 0.0)
+            if formal_plan:
+                if outer and outer["category"] in TAILORED:
+                    style_fit += TAILORED_BONUS
             score = (2 * warm_fit + c_score + occ + undertone_score(outfit, undertone)
                      + shoe_bonus - clash + style_fit)
             results.append({"items": outfit, "warmth": w, "score": round(score, 2),
