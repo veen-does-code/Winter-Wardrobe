@@ -12,7 +12,7 @@ nearest web colour, so a black leather jacket can come back "dark slate grey").
 Environment variables:
     TABLE_NAME      DynamoDB table name (default: WardrobeItems)
     GEMINI_API_KEY  optional, turns on the AI look-over
-    GEMINI_MODEL    optional, default gemini-2.5-flash
+    GEMINI_MODEL    optional, default gemini-3.6-flash
 """
 
 import json
@@ -140,7 +140,7 @@ import os as _os
 import urllib.request as _req
 
 GEMINI_KEY = _os.environ.get("GEMINI_API_KEY", "").strip()
-GEMINI_MODEL = _os.environ.get("GEMINI_MODEL", "gemini-2.5-flash").strip()
+GEMINI_MODEL = _os.environ.get("GEMINI_MODEL", "gemini-3.6-flash").strip()
 GEMINI_TIMEOUT = float(_os.environ.get("GEMINI_TIMEOUT", "9"))
 
 
@@ -154,8 +154,9 @@ def gemini_json(prompt, image_bytes=None, mime="image/jpeg", temperature=0.4):
                                       "data": _b64.b64encode(image_bytes).decode()}})
     body = _json.dumps({
         "contents": [{"role": "user", "parts": parts}],
-        "generationConfig": {"temperature": temperature,
-                             "responseMimeType": "application/json"},
+        # temperature/top_p/top_k are deprecated on current Gemini models,
+        # so only ask for JSON output
+        "generationConfig": {"responseMimeType": "application/json"},
     }).encode()
     url = (f"https://generativelanguage.googleapis.com/v1beta/models/"
            f"{GEMINI_MODEL}:generateContent")
