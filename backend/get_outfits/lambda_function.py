@@ -68,6 +68,9 @@ LEVEL = {"casual": 0, "smart": 1, "ethnic": 1, "formal": 2}
 TAILORED = {"blazer", "suit"}                  # sharp outer layers
 SPORTY_MIDS = {"hoodie", "sweatshirt", "fleece"}
 CASUAL_SHOES = {"boots", "sneakers"}
+TAILORED_SHOE_PENALTY = {"boots": 0.5, "sneakers": 1.0}  # blazer without dress shoes
+TAILORED_BONUS = 3.5   # a blazer is what "formal" means to most people
+FORMAL_OCCASIONS = {"wedding", "office"}
 CLASH_PENALTY = 2.5                            # formal and casual pieces mixed
 ACCESSORY_ALWAYS_OK_BELOW_C = 5.0              # below this a scarf is never overkill
 
@@ -390,10 +393,19 @@ def style_clash(outfit):
         # chunky boots, or a casual scarf/beanie.
         if cats.get("mid") in SPORTY_MIDS:
             return True, 0.0
-        if cats.get("footwear") in CASUAL_SHOES:
-            return True, 0.0
         if any(i["layer"] == "accessory" for i in outfit):
             return True, 0.0
+        # Without dress shoes, dark boots or clean sneakers still work under
+        # a blazer (a common modern look), just not as well as dress shoes.
+        shoes = cats.get("footwear")
+        penalty = TAILORED_SHOE_PENALTY.get(shoes, 0.0)
+        # A knit under a blazer reads smart whatever it was tagged as.
+        levels = [LEVEL.get(i["formality"], 0) for i in outfit
+                  if i["layer"] not in ("accessory", "footwear")
+                  and not (i["layer"] == "mid" and i["category"] in SMART_KNITS)]
+        if levels and max(levels) - min(levels) >= 2:
+            penalty += CLASH_PENALTY
+        return False, penalty
     levels = [LEVEL.get(i["formality"], 0) for i in outfit if i["layer"] != "accessory"]
     if levels and max(levels) - min(levels) >= 2:
         return False, CLASH_PENALTY
@@ -469,6 +481,9 @@ def all_valid_outfits(items, feels_c, occasion, undertone, style=None):
             shoe_bonus = 1.0 if (cold and shoes and shoes["category"] == "boots") else 0.0
             style_fit = (0.5 * sum(1 for i in outfit if i["formality"] == style
                                    and i["layer"] not in LOOSE_LAYERS) if style else 0.0)
+            if style == "formal" or (style is None and occasion in FORMAL_OCCASIONS):
+                if outer and outer["category"] in TAILORED:
+                    style_fit += TAILORED_BONUS
             score = (2 * warm_fit + c_score + occ + undertone_score(outfit, undertone)
                      + shoe_bonus - clash + style_fit)
             results.append({"items": outfit, "warmth": w, "score": round(score, 2),
