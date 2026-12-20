@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { usingSampleData } from "./api.js";
+import Backdrop from "./components/Backdrop.jsx";
 import OutfitsView from "./components/OutfitsView.jsx";
 import WardrobeView from "./components/WardrobeView.jsx";
 
@@ -18,6 +19,7 @@ export default function App() {
   };
   return (
     <>
+      <Backdrop />
       <header className="masthead">
         <div className="masthead__inner">
           <p className="wordmark">
@@ -40,9 +42,6 @@ export default function App() {
         </div>
       </header>
       <main className="page">
-        {tab === "outfits" && (
-          <h1 className="headline">What to wear when it's cold out, from clothes you already own.</h1>
-        )}
         {tab === "wardrobe" && <h1 className="headline">Your clothes, sorted by layer.</h1>}
         {usingSampleData && (
           <p className="notice">Showing sample clothes. Connect the API to use your own wardrobe.</p>

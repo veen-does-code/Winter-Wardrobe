@@ -225,7 +225,12 @@ export default function OutfitsView() {
   const w = result?.weather;
   return (
     <div className="outfits">
-      <form className="plan" onSubmit={run}>
+      <form className="plan hero" onSubmit={run}>
+        <h1 className="hero__title">Dress for the cold<br />in clothes you already own.</h1>
+        <p className="hero__lede">
+          Say where you're going. It reads tonight's forecast, layers your own clothes
+          base to outer, and styles them for the plan.
+        </p>
         <label className="plan__ask" htmlFor="describe">Where are you going, and how do you want to look?</label>
         <div className="plan__row">
           <input id="describe" className="plan__input" value={describe}

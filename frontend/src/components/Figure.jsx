@@ -6,7 +6,7 @@ import { displayColour } from "../colour.js";
 
 const CX = 200;
 const Y = { neck: 140, shoulder: 152, armpit: 206, waist: 292, hip: 338, crotch: 372, knee: 470, ankle: 598, floor: 640 };
-const STROKE = "rgba(28,37,65,0.28)";
+const STROKE = "rgba(214,229,243,0.42)"; // light outline so dark clothes read on the night background
 
 export const SKIN_TONES = ["#f1d3bd", "#e0b18f", "#c68b59", "#8d5a3b", "#5b3a29"];
 
@@ -348,9 +348,19 @@ export default function Figure({ items, shape, hidden = new Set(), animateKey })
           <stop offset="1" stopColor="#000" stopOpacity="0.22" />
         </linearGradient>
         <radialGradient id="ww-frost" cx="0.5" cy="0.42" r="0.5">
-          <stop offset="0" stopColor="#e3ebf1" />
-          <stop offset="1" stopColor="#e3ebf1" stopOpacity="0" />
+          <stop offset="0" stopColor="#9fc0dd" stopOpacity="0.28" />
+          <stop offset="0.6" stopColor="#9fc0dd" stopOpacity="0.06" />
+          <stop offset="1" stopColor="#9fc0dd" stopOpacity="0" />
         </radialGradient>
+        <linearGradient id="ww-floor" x1="0" x2="1">
+          <stop offset="0" stopColor="#cfe3f5" stopOpacity="0" />
+          <stop offset="0.5" stopColor="#cfe3f5" stopOpacity="0.55" />
+          <stop offset="1" stopColor="#cfe3f5" stopOpacity="0" />
+        </linearGradient>
+        <filter id="ww-glow" x="-20%" y="-20%" width="140%" height="140%">
+          <feGaussianBlur stdDeviation="6" result="b" />
+          <feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge>
+        </filter>
         <radialGradient id="ww-skin" cx="0.38" cy="0.35" r="0.75">
           <stop offset="0" stopColor="#fff" stopOpacity="0.18" />
           <stop offset="1" stopColor="#000" stopOpacity="0.12" />
@@ -358,9 +368,11 @@ export default function Figure({ items, shape, hidden = new Set(), animateKey })
       </defs>
       {/* backdrop: a pale frost circle and a little snow */}
       <circle cx={CX} cy={300} r={210} fill="url(#ww-frost)" />
-      {SNOW.map(([x, y, r], i) => <circle key={i} cx={x} cy={y} r={r} fill="#c9d3da" opacity="0.7" />)}
-      <path d={`M 40 ${Y.floor + 2} H 360`} stroke="#dde4e9" strokeWidth="2" />
-      <ellipse cx={CX} cy={Y.floor} rx="96" ry="11" fill="#1c2541" opacity="0.1" />
+      <circle cx={CX} cy={300} r={150} fill="none" stroke="#cfe3f5" strokeOpacity="0.12" />
+      <circle cx={CX} cy={300} r={205} fill="none" stroke="#cfe3f5" strokeOpacity="0.06" strokeDasharray="2 6" />
+      {SNOW.map(([x, y, r], i) => <circle key={i} cx={x} cy={y} r={r} fill="#ffffff" opacity="0.55" />)}
+      <path d={`M 30 ${Y.floor + 2} H 370`} stroke="url(#ww-floor)" strokeWidth="1.5" />
+      <ellipse cx={CX} cy={Y.floor} rx="100" ry="10" fill="#cfe3f5" opacity="0.08" />
       <g transform={`translate(${CX} ${Y.floor}) scale(${d.scale}) translate(${-CX} ${-Y.floor})`}>
         {/* body */}
         <g fill={skin}>
