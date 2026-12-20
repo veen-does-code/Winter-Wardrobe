@@ -76,6 +76,91 @@ COMPLEMENTS = {frozenset(p) for p in [("blue", "orange"), ("red", "green"),
 
 
 # --------------------------------------------------------------------------
+# "Where are you going?" -> occasion, dressiness, outdoors, city
+# --------------------------------------------------------------------------
+import re
+
+OCCASION_WORDS = [  # first match wins, so specific events come first
+    ("wedding",   ["wedding", "reception", "sangeet", "mehendi", "mehndi", "haldi",
+                   "engagement", "shaadi", "baraat", "cocktail party"]),
+    ("trek",      ["trek", "trekking", "hike", "hiking", "camping", "camp", "mountain",
+                   "snow", "skiing", "bonfire"]),
+    ("office",    ["office", "work", "meeting", "interview", "presentation", "client",
+                   "conference", "seminar", "viva", "placement"]),
+    ("college",   ["college", "class", "lecture", "campus", "lab", "university", "school",
+                   "exam", "fest"]),
+    ("night out", ["date", "dinner", "party", "club", "bar", "pub", "concert", "gig",
+                   "night out", "new year", "christmas", "diwali", "restaurant", "cafe"]),
+    ("casual",    ["casual", "hangout", "hang out", "movie", "mall", "shopping", "coffee",
+                   "walk", "market", "friends", "errand", "brunch", "home"]),
+]
+FORMAL_WORDS = ["formal", "dressy", "elegant", "sharp", "classy", "suit", "blazer",
+                "black tie", "interview", "professional"]
+SMART_WORDS = ["smart", "smart casual", "neat", "presentable", "semi formal", "semi-formal",
+               "business casual", "nice"]
+CASUAL_WORDS = ["casual", "relaxed", "comfy", "comfortable", "chill", "laid back",
+                "laid-back", "lazy", "sporty", "simple"]
+OUTDOOR_WORDS = ["outdoor", "outdoors", "outside", "open air", "open-air", "rooftop",
+                 "terrace", "walk", "trek", "hike", "bonfire", "camping", "street",
+                 "market", "stadium", "beach", "garden", "lawn", "bike", "scooter"]
+INDOOR_WORDS = ["indoor", "indoors", "inside", "mall", "office", "restaurant", "cinema",
+                "movie", "home", "class"]
+OUTDOOR_CHILL_C = 3.0   # wind and exposure make it feel this much colder
+
+STYLE_ALLOWED = {
+    "formal": {"formal", "smart", "ethnic"},
+    "smart":  {"smart", "formal", "casual"},
+    "casual": {"casual", "smart"},
+}
+
+
+def _has(text, words):
+    return [w for w in words if re.search(rf"\b{re.escape(w)}\b", text)]
+
+
+def interpret(description):
+    """Read a free-text plan, e.g. 'dinner on a rooftop in Mumbai, smart casual'."""
+    raw = description.strip()
+    text = raw.lower()
+    occasion, matched = "casual", []
+    for occ, words in OCCASION_WORDS:
+        hit = _has(text, words)
+        if hit:
+            occasion, matched = occ, hit
+            break
+    style = None
+    if _has(text, ["smart casual", "semi formal", "semi-formal", "business casual"]):
+        style = "smart"
+    elif _has(text, FORMAL_WORDS):
+        style = "formal"
+    elif _has(text, SMART_WORDS):
+        style = "smart"
+    elif _has(text, CASUAL_WORDS):
+        style = "casual"
+    outdoors = bool(_has(text, OUTDOOR_WORDS)) and not _has(text, ["indoor", "indoors", "inside"])
+    m = re.search(r"\b(?:in|at|to)\s+([A-Z][a-zA-Z]+(?:\s[A-Z][a-zA-Z]+)?)", raw)
+    city = m.group(1) if m and m.group(1).lower() not in {"the", "a", "my", "office", "college"} else None
+    return {"occasion": occasion, "style": style, "outdoors": outdoors, "city": city,
+            "matched": matched}
+
+
+OCCASION_LABEL = {"night out": "a night out", "wedding": "a wedding or function",
+                  "office": "work", "college": "college", "trek": "a trek",
+                  "casual": "a casual day out"}
+
+
+def describe_plan(plan, feels_c):
+    parts = [f"Planning for {OCCASION_LABEL.get(plan['occasion'], plan['occasion'])}"]
+    if plan["style"]:
+        parts.append(f"{plan['style']} style")
+    if plan["outdoors"]:
+        parts.append(f"mostly outdoors, so it'll feel about {feels_c:.0f}\u00a0°C")
+    if plan["city"]:
+        parts.append(f"in {plan['city']}")
+    return ", ".join(parts) + "."
+
+
+# --------------------------------------------------------------------------
 # Weather
 # --------------------------------------------------------------------------
 
@@ -187,18 +272,26 @@ def style_clash(outfit):
     return False, 0.0
 
 
-def build_outfits(items, feels_c, occasion, undertone):
+def allowed_for(occasion, style=None):
+    """Formalities that suit an occasion, adjusted by how dressy they asked for."""
+    allowed = set(OCCASIONS.get(occasion, OCCASIONS["casual"]))
+    if style:
+        allowed = (allowed & STYLE_ALLOWED[style]) or STYLE_ALLOWED[style]
+    return allowed
+
+
+def build_outfits(items, feels_c, occasion, undertone, style=None):
     """Return (top outfits, reason if none)."""
-    results, reason = all_valid_outfits(items, feels_c, occasion, undertone)
+    results, reason = all_valid_outfits(items, feels_c, occasion, undertone, style)
     if not results:
         return [], reason
     results.sort(key=lambda o: o["score"], reverse=True)
     return pick_diverse(results, TOP_N), None
 
 
-def all_valid_outfits(items, feels_c, occasion, undertone):
+def all_valid_outfits(items, feels_c, occasion, undertone, style=None):
     """Every valid outfit (unsorted), or ([], reason)."""
-    allowed = OCCASIONS.get(occasion, OCCASIONS["casual"])
+    allowed = allowed_for(occasion, style)
     usable = [i for i in items if i["layer"] != "unknown" and fits_occasion(i, allowed)]
     by = {layer: [i for i in usable if i["layer"] == layer]
           for layer in ["base", "mid", "outer", "bottom", "footwear", "accessory"]}
@@ -238,14 +331,18 @@ def all_valid_outfits(items, feels_c, occasion, undertone):
             rejected, clash = style_clash(outfit)
             if rejected:
                 continue
+            if style in ("smart", "formal") and any(i["category"] in SPORTY_MIDS for i in outfit):
+                continue  # no hoodies when they asked to look smart
 
             warm_fit = -abs(w - (target + 1))  # aim slightly above target
             c_score, c_kind = colour_score(outfit)
             occ = sum(1 for i in outfit if i["formality"] in allowed
                       and i["layer"] not in LOOSE_LAYERS) * 0.3
             shoe_bonus = 1.0 if (cold and shoes and shoes["category"] == "boots") else 0.0
+            style_fit = (0.5 * sum(1 for i in outfit if i["formality"] == style
+                                   and i["layer"] not in LOOSE_LAYERS) if style else 0.0)
             score = (2 * warm_fit + c_score + occ + undertone_score(outfit, undertone)
-                     + shoe_bonus - clash)
+                     + shoe_bonus - clash + style_fit)
             results.append({"items": outfit, "warmth": w, "score": round(score, 2),
                             "colourKind": c_kind})
 
@@ -291,10 +388,10 @@ def _cores(results):
             for o in results}
 
 
-def _count_with(items, extra, feels_c, occasion, undertone):
+def _count_with(items, extra, feels_c, occasion, undertone, style=None):
     """New distinct outfits that `extra` makes possible, and what they pair with."""
-    before, _ = all_valid_outfits(items, feels_c, occasion, undertone)
-    after, _ = all_valid_outfits(items + [extra], feels_c, occasion, undertone)
+    before, _ = all_valid_outfits(items, feels_c, occasion, undertone, style)
+    after, _ = all_valid_outfits(items + [extra], feels_c, occasion, undertone, style)
     old = _cores(before)
     new = [o for k, o in _cores(after).items()
            if k not in old and any(i is extra for i in o["items"])]
@@ -316,7 +413,7 @@ def _count_with(items, extra, feels_c, occasion, undertone):
     return len(new), picked
 
 
-def find_gaps(items, feels_c, occasion, undertone, have_outfits_tonight):
+def find_gaps(items, feels_c, occasion, undertone, have_outfits_tonight, style=None):
     owned = {i["category"] for i in items}
     cold_c = feels_c - COLD_SNAP_DROP_C
     scored = []
@@ -328,8 +425,8 @@ def find_gaps(items, feels_c, occasion, undertone, have_outfits_tonight):
         extra = {"itemId": f"suggest-{cat}", "category": cat, "layer": layer,
                  "warmth": warmth, "formality": formality,
                  "colors": [{"name": "neutral", "hex": hexc, "percent": 100}]}
-        tonight, partners = _count_with(items, extra, feels_c, occasion, undertone)
-        colder, _ = _count_with(items, extra, cold_c, occasion, undertone)
+        tonight, partners = _count_with(items, extra, feels_c, occasion, undertone, style)
+        colder, _ = _count_with(items, extra, cold_c, occasion, undertone, style)
         if tonight == 0 and colder == 0:
             continue
         rescue = 10 if (tonight and not have_outfits_tonight) else 0
@@ -409,7 +506,7 @@ def explain(outfit, feels_c, target, city, occasion):
             parts.append("The " + " and ".join(acc) + f" {verb} the last bit of warmth you need.")
         else:
             parts.append("The " + " and ".join(acc) + f" {verb} extra cover for the cold.")
-    parts.append(f"Works for {occasion}.")
+    parts.append(f"Works for {OCCASION_LABEL.get(occasion, occasion)}.")
     return " ".join(parts)
 
 
@@ -439,7 +536,7 @@ def load_items(user_id):
 
 def _params(event):
     p = dict(event.get("queryStringParameters") or {})
-    for k in ("userId", "city", "occasion", "undertone", "tempC"):
+    for k in ("userId", "city", "occasion", "undertone", "tempC", "describe"):
         if k in event and k not in p:
             p[k] = event[k]
     return p
@@ -462,17 +559,28 @@ def lambda_handler(event, context):
     city = p.get("city") or DEFAULT_CITY
     occasion = (p.get("occasion") or "casual").lower()
     undertone = (p.get("undertone") or "").lower()
+    plan = interpret(p["describe"]) if (p.get("describe") or "").strip() else None
+    style = None
+    if plan:
+        occasion, style = plan["occasion"], plan["style"]
+        city = plan["city"] or city
 
     if p.get("tempC") not in (None, ""):
         t = float(p["tempC"])
         weather = {"city": city, "tempC": t, "feelsLikeMinC": t, "source": "override"}
     else:
         weather = get_weather(city)
+        # a place from the sentence that isn't a known city: use the City field
+        if weather["source"] == "fallback" and plan and plan["city"] and p.get("city"):
+            city = p["city"]
+            weather = get_weather(city)
 
     feels = weather["feelsLikeMinC"]
+    if plan and plan["outdoors"]:
+        feels = round(feels - OUTDOOR_CHILL_C, 1)
     target = target_warmth(feels)
     items = load_items(user_id)
-    outfits, reason = build_outfits(items, feels, occasion, undertone)
+    outfits, reason = build_outfits(items, feels, occasion, undertone, style)
 
     out = []
     for o in outfits:
@@ -492,5 +600,7 @@ def lambda_handler(event, context):
         "itemCount": len(items),
         "outfits": out,
         "message": reason,
-        "gaps": find_gaps(items, feels, occasion, undertone, bool(outfits)) if items else [],
+        "gaps": find_gaps(items, feels, occasion, undertone, bool(outfits), style) if items else [],
+        "plan": ({**plan, "feelsLikeC": feels, "summary": describe_plan(plan, feels)}
+                 if plan else None),
     })

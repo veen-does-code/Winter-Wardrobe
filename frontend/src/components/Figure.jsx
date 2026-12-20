@@ -1,3 +1,5 @@
+import { displayColour } from "../colour.js";
+
 // An illustrated figure that wears an outfit. Each item is drawn in its own
 // colour and in a shape that matches its category, layered in the order it
 // is worn. The body follows the person's shape settings.
@@ -28,7 +30,7 @@ function bodyDims(shape) {
   };
 }
 
-const colourOf = (item) => item?.colors?.[0]?.hex || "#8a939b";
+const colourOf = (item) => displayColour(item);
 
 function lighten(hex, amt) {
   const n = parseInt(hex.slice(1), 16);
@@ -100,17 +102,28 @@ function legPath(d, side, bottomY, flare = 0) {
 
 /* ---------------- garments ---------------- */
 
+// A garment panel: its colour plus soft light from the left and shadow on
+// the right, so flat shapes read as cloth with some volume.
+function P({ d, c }) {
+  return (
+    <>
+      <path d={d} fill={c} stroke={STROKE} strokeLinejoin="round" />
+      <path d={d} fill="url(#ww-shade)" stroke="none" />
+    </>
+  );
+}
+
 function Bottom({ item, d }) {
   const c = colourOf(item);
   const cat = item.category;
   if (cat === "skirt") {
-    return <path d={`M ${CX - d.W - 2} ${Y.waist + 4} L ${CX + d.W + 2} ${Y.waist + 4} L ${CX + d.H + 20} ${Y.knee} L ${CX - d.H - 20} ${Y.knee} Z`} fill={c} stroke={STROKE} />;
+    return <P d={`M ${CX - d.W - 2} ${Y.waist + 4} L ${CX + d.W + 2} ${Y.waist + 4} L ${CX + d.H + 20} ${Y.knee} L ${CX - d.H - 20} ${Y.knee} Z`} c={c} />;
   }
   const bottomY = cat === "shorts" ? 420 : Y.ankle;
   return (
     <g>
-      <path d={legPath(d, -1, bottomY)} fill={c} stroke={STROKE} />
-      <path d={legPath(d, 1, bottomY)} fill={c} stroke={STROKE} />
+      <P d={legPath(d, -1, bottomY)} c={c} />
+      <P d={legPath(d, 1, bottomY)} c={c} />
       <rect x={CX - d.W - 3} y={Y.waist + 2} width={(d.W + 3) * 2} height={10} rx={3} fill={c} stroke={STROKE} />
       {cat === "jeans" && (
         <g stroke={lighten(c, 0.35)} strokeWidth="1.5" fill="none" opacity="0.8">
@@ -137,15 +150,17 @@ function Shoes({ item }) {
     if (cat === "boots") {
       return (
         <g key={s} transform={s < 0 ? `translate(${2 * x},0) scale(-1,1)` : undefined}>
-          <path d={`M ${x - 14} ${Y.ankle - 40} h 30 v 44 q 0 4 4 6 q 10 4 10 14 v 6 h -58 v -8 q 0 -10 14 -14 z`} fill={c} stroke={STROKE} />
-          <rect x={x - 28} y={Y.ankle + 18} width={58} height={6} rx={2} fill={lighten(c, 0.12)} stroke={STROKE} />
+          <P d={`M ${x - 14} ${Y.ankle - 40} h 30 v 44 q 0 4 4 6 q 10 4 10 14 v 6 h -58 v -8 q 0 -10 14 -14 z`} c={c} />
+          <path d={`M ${x - 14} ${Y.ankle - 40} h 30 v 44 q 0 4 4 6 q 10 4 10 14 v 6 h -58 v -8 q 0 -10 14 -14 z`} fill="url(#ww-shade)" />
+          <path d={`M ${x - 6} ${Y.ankle - 30} h 14 M ${x - 6} ${Y.ankle - 20} h 14 M ${x - 6} ${Y.ankle - 10} h 14`} stroke={lighten(c, 0.35)} strokeWidth="2" strokeLinecap="round" />
+          <rect x={x - 28} y={Y.ankle + 18} width={58} height={6} rx={2} fill={lighten(c, 0.2)} stroke={STROKE} />
         </g>
       );
     }
     const sole = cat === "sneakers" ? "#f3f3f1" : lighten(c, 0.15);
     return (
       <g key={s} transform={s > 0 ? `translate(${2 * x},0) scale(-1,1)` : undefined}>
-        <path d={`M ${x - 16} ${Y.ankle - 6} h 30 q 6 0 6 8 v 12 h -52 q 0 -12 16 -20 z`} fill={c} stroke={STROKE} />
+        <P d={`M ${x - 16} ${Y.ankle - 6} h 30 q 6 0 6 8 v 12 h -52 q 0 -12 16 -20 z`} c={c} />
         <rect x={x - 36} y={Y.ankle + 12} width={56} height={cat === "sneakers" ? 8 : 5} rx={3} fill={sole} stroke={STROKE} />
       </g>
     );
@@ -160,19 +175,19 @@ function BaseTop({ item, d, sleeves }) {
     const hem = cat === "kurta" ? 430 : 540;
     return (
       <g>
-        <path d={closedTop(d, 2, hem, 18, 18)} fill={c} stroke={STROKE} />
-        {sleeves && <><path d={sleeve(d, 2, cat === "dress" ? 230 : 360, -1)} fill={c} stroke={STROKE} /><path d={sleeve(d, 2, cat === "dress" ? 230 : 360, 1)} fill={c} stroke={STROKE} /></>}
+        <P d={closedTop(d, 2, hem, 18, 18)} c={c} />
+        {sleeves && <><P d={sleeve(d, 2, cat === "dress" ? 230 : 360, -1)} c={c} /><P d={sleeve(d, 2, cat === "dress" ? 230 : 360, 1)} c={c} /></>}
       </g>
     );
   }
   const short = cat === "tshirt";
   return (
     <g>
-      <path d={closedTop(d, 2, Y.hip + 6, 18, 10)} fill={c} stroke={STROKE} />
+      <P d={closedTop(d, 2, Y.hip + 6, 18, 10)} c={c} />
       {sleeves && (
         <>
-          <path d={sleeve(d, 2, short ? 222 : 372, -1)} fill={c} stroke={STROKE} />
-          <path d={sleeve(d, 2, short ? 222 : 372, 1)} fill={c} stroke={STROKE} />
+          <P d={sleeve(d, 2, short ? 222 : 372, -1)} c={c} />
+          <P d={sleeve(d, 2, short ? 222 : 372, 1)} c={c} />
         </>
       )}
       {(cat === "shirt" || cat === "thermal") && (
@@ -198,10 +213,10 @@ function MidTop({ item, d, sleeves }) {
   if (cat === "cardigan") {
     return (
       <g>
-        <path d={openPanel(d, 5, Y.hip + 14, 6, Y.armpit + 20, -1)} fill={c} stroke={STROKE} />
-        <path d={openPanel(d, 5, Y.hip + 14, 6, Y.armpit + 20, 1)} fill={c} stroke={STROKE} />
+        <P d={openPanel(d, 5, Y.hip + 14, 6, Y.armpit + 20, -1)} c={c} />
+        <P d={openPanel(d, 5, Y.hip + 14, 6, Y.armpit + 20, 1)} c={c} />
         {[230, 262, 294, 326].map((y) => <circle key={y} cx={CX + 10} cy={y} r={3} fill={lighten(c, 0.4)} />)}
-        {sleeves && <><path d={sleeve(d, 5, 372, -1)} fill={c} stroke={STROKE} /><path d={sleeve(d, 5, 372, 1)} fill={c} stroke={STROKE} /></>}
+        {sleeves && <><P d={sleeve(d, 5, 372, -1)} c={c} /><P d={sleeve(d, 5, 372, 1)} c={c} /></>}
       </g>
     );
   }
@@ -209,7 +224,7 @@ function MidTop({ item, d, sleeves }) {
   return (
     <g>
       {cat === "hoodie" && <path d={`M ${CX - 34} ${Y.neck + 6} Q ${CX} ${Y.neck - 26} ${CX + 34} ${Y.neck + 6} L ${CX + 24} ${Y.neck + 18} Q ${CX} ${Y.neck + 4} ${CX - 24} ${Y.neck + 18} Z`} fill={lighten(c, 0.08)} stroke={STROKE} />}
-      <path d={closedTop(d, 5, hem, cat === "vest" ? 26 : 18, cat === "vest" ? 50 : 8)} fill={c} stroke={STROKE} />
+      <P d={closedTop(d, 5, hem, cat === "vest" ? 26 : 18, cat === "vest" ? 50 : 8)} c={c} />
       <rect x={CX - d.H - 4} y={hem - 10} width={(d.H + 4) * 2} height={10} rx={3} fill={lighten(c, 0.1)} opacity="0.9" />
       {cat === "hoodie" && (
         <g>
@@ -222,8 +237,8 @@ function MidTop({ item, d, sleeves }) {
       )}
       {sleeves && cat !== "vest" && (
         <>
-          <path d={sleeve(d, 5, 372, -1)} fill={c} stroke={STROKE} />
-          <path d={sleeve(d, 5, 372, 1)} fill={c} stroke={STROKE} />
+          <P d={sleeve(d, 5, 372, -1)} c={c} />
+          <P d={sleeve(d, 5, 372, 1)} c={c} />
         </>
       )}
     </g>
@@ -238,13 +253,13 @@ function Outer({ item, d }) {
     const hem = Y.hip + 18;
     return (
       <g>
-        <path d={closedTop(d, 9, hem, 22, 4)} fill={c} stroke={STROKE} />
+        <P d={closedTop(d, 9, hem, 22, 4)} c={c} />
         <path d={`M ${CX} ${Y.neck + 4} L ${CX} ${hem}`} stroke={lighten(c, 0.35)} strokeWidth="2.5" />
         <path d={`M ${CX - 24} ${Y.neck - 6} L ${CX - 4} ${Y.neck + 16} L ${CX - 30} ${Y.neck + 22} Z M ${CX + 24} ${Y.neck - 6} L ${CX + 4} ${Y.neck + 16} L ${CX + 30} ${Y.neck + 22} Z`} fill={lapel} stroke={STROKE} />
         <path d={`M ${CX - d.W - 4} ${Y.waist + 8} h 22 M ${CX + d.W + 4} ${Y.waist + 8} h -22`} stroke="rgba(0,0,0,0.25)" strokeWidth="2.5" />
         <rect x={edgeX(d, 9, hem) - 1} y={hem - 12} width={(CX - edgeX(d, 9, hem) + 1) * 2} height={12} rx={4} fill={lighten(c, 0.06)} stroke={STROKE} />
-        <path d={sleeve(d, 9, 368, -1)} fill={c} stroke={STROKE} />
-        <path d={sleeve(d, 9, 368, 1)} fill={c} stroke={STROKE} />
+        <P d={sleeve(d, 9, 368, -1)} c={c} />
+        <P d={sleeve(d, 9, 368, 1)} c={c} />
       </g>
     );
   }
@@ -254,16 +269,16 @@ function Outer({ item, d }) {
   const lapelY = cat === "blazer" || cat === "suit" ? 262 : 214;
   return (
     <g>
-      <path d={openPanel(d, 9, hem, gap, lapelY, -1)} fill={c} stroke={STROKE} />
-      <path d={openPanel(d, 9, hem, gap, lapelY, 1)} fill={c} stroke={STROKE} />
+      <P d={openPanel(d, 9, hem, gap, lapelY, -1)} c={c} />
+      <P d={openPanel(d, 9, hem, gap, lapelY, 1)} c={c} />
       <path d={`M ${CX - 22} ${Y.neck} L ${CX - gap - 2} ${lapelY} L ${CX - 34} ${Y.neck + 44} Z`} fill={lapel} stroke={STROKE} />
       <path d={`M ${CX + 22} ${Y.neck} L ${CX + gap + 2} ${lapelY} L ${CX + 34} ${Y.neck + 44} Z`} fill={lapel} stroke={STROKE} />
       {(long ? [262, 312, 362] : [286, 320]).map((y) => (
         <circle key={y} cx={CX + gap + 10} cy={y} r={4} fill="rgba(0,0,0,0.35)" />
       ))}
       <path d={`M ${CX - d.W - 8} ${Y.waist + 14} h 24 M ${CX + d.W + 8} ${Y.waist + 14} h -24`} stroke="rgba(0,0,0,0.28)" strokeWidth="3" />
-      <path d={sleeve(d, 9, 368, -1)} fill={c} stroke={STROKE} />
-      <path d={sleeve(d, 9, 368, 1)} fill={c} stroke={STROKE} />
+      <P d={sleeve(d, 9, 368, -1)} c={c} />
+      <P d={sleeve(d, 9, 368, 1)} c={c} />
     </g>
   );
 }
@@ -274,8 +289,8 @@ function Accessory({ item, d }) {
   if (item.category === "scarf") {
     return (
       <g>
-        <path d={`M ${CX - 26} ${Y.neck - 10} Q ${CX} ${Y.neck + 14} ${CX + 26} ${Y.neck - 10} L ${CX + 30} ${Y.neck + 6} Q ${CX} ${Y.neck + 32} ${CX - 30} ${Y.neck + 6} Z`} fill={c} stroke={STROKE} />
-        <path d={`M ${CX - 22} ${Y.neck + 12} L ${CX + 4} ${Y.neck + 16} L ${CX - 6} ${Y.waist + 20} L ${CX - 30} ${Y.waist + 16} Z`} fill={c} stroke={STROKE} />
+        <P d={`M ${CX - 26} ${Y.neck - 10} Q ${CX} ${Y.neck + 14} ${CX + 26} ${Y.neck - 10} L ${CX + 30} ${Y.neck + 6} Q ${CX} ${Y.neck + 32} ${CX - 30} ${Y.neck + 6} Z`} c={c} />
+        <P d={`M ${CX - 22} ${Y.neck + 12} L ${CX + 4} ${Y.neck + 16} L ${CX - 6} ${Y.waist + 20} L ${CX - 30} ${Y.waist + 16} Z`} c={c} />
         <path d={`M ${CX - 18} ${Y.neck + 60} l 22 2 M ${CX - 20} ${Y.neck + 80} l 22 2 M ${CX - 25} ${Y.waist} l 22 2`} stroke={stripe} strokeWidth="4" />
         <path d={`M ${CX - 30} ${Y.waist + 18} l -1 10 M ${CX - 22} ${Y.waist + 19} l -1 10 M ${CX - 14} ${Y.waist + 20} l -1 10 M ${CX - 6} ${Y.waist + 21} l -1 10`} stroke={c} strokeWidth="2" />
       </g>
@@ -284,7 +299,7 @@ function Accessory({ item, d }) {
   if (item.category === "beanie" || item.category === "hat" || item.category === "cap") {
     return (
       <g>
-        <path d={`M ${CX - 33} 74 Q ${CX - 32} 30 ${CX} 30 Q ${CX + 32} 30 ${CX + 33} 74 Z`} fill={c} stroke={STROKE} />
+        <P d={`M ${CX - 33} 74 Q ${CX - 32} 30 ${CX} 30 Q ${CX + 32} 30 ${CX + 33} 74 Z`} c={c} />
         <rect x={CX - 35} y={66} width={70} height={14} rx={5} fill={lighten(c, 0.12)} stroke={STROKE} />
       </g>
     );
@@ -297,6 +312,9 @@ function Accessory({ item, d }) {
 }
 
 /* ---------------- the figure ---------------- */
+
+const SNOW = [[48, 90, 3], [92, 160, 2], [70, 260, 2.5], [330, 110, 3], [352, 210, 2], [310, 300, 2.5],
+  [26, 380, 2], [372, 400, 2.5], [60, 480, 2], [340, 500, 3], [118, 60, 2], [290, 54, 2]];
 
 export default function Figure({ items, shape, hidden = new Set(), animateKey }) {
   const d = bodyDims(shape);
@@ -322,7 +340,27 @@ export default function Figure({ items, shape, hidden = new Set(), animateKey })
   return (
     <svg className="figure" viewBox="0 0 400 680" role="img"
       aria-label={`Figure wearing ${shown.map((i) => i.category).join(", ") || "nothing yet"}`}>
-      <ellipse cx={CX} cy={Y.floor} rx="96" ry="11" fill="#1c2541" opacity="0.08" />
+      <defs>
+        <linearGradient id="ww-shade" x1="0" x2="1" y1="0" y2="0">
+          <stop offset="0" stopColor="#fff" stopOpacity="0.22" />
+          <stop offset="0.35" stopColor="#fff" stopOpacity="0" />
+          <stop offset="0.7" stopColor="#000" stopOpacity="0" />
+          <stop offset="1" stopColor="#000" stopOpacity="0.22" />
+        </linearGradient>
+        <radialGradient id="ww-frost" cx="0.5" cy="0.42" r="0.5">
+          <stop offset="0" stopColor="#e3ebf1" />
+          <stop offset="1" stopColor="#e3ebf1" stopOpacity="0" />
+        </radialGradient>
+        <radialGradient id="ww-skin" cx="0.38" cy="0.35" r="0.75">
+          <stop offset="0" stopColor="#fff" stopOpacity="0.18" />
+          <stop offset="1" stopColor="#000" stopOpacity="0.12" />
+        </radialGradient>
+      </defs>
+      {/* backdrop: a pale frost circle and a little snow */}
+      <circle cx={CX} cy={300} r={210} fill="url(#ww-frost)" />
+      {SNOW.map(([x, y, r], i) => <circle key={i} cx={x} cy={y} r={r} fill="#c9d3da" opacity="0.7" />)}
+      <path d={`M 40 ${Y.floor + 2} H 360`} stroke="#dde4e9" strokeWidth="2" />
+      <ellipse cx={CX} cy={Y.floor} rx="96" ry="11" fill="#1c2541" opacity="0.1" />
       <g transform={`translate(${CX} ${Y.floor}) scale(${d.scale}) translate(${-CX} ${-Y.floor})`}>
         {/* body */}
         <g fill={skin}>
@@ -334,9 +372,14 @@ export default function Figure({ items, shape, hidden = new Set(), animateKey })
           <ellipse cx={CX - d.S - 8} cy={386} rx="12" ry="16" />
           <ellipse cx={CX + d.S + 8} cy={386} rx="12" ry="16" />
           <rect x={CX - 12} y={104} width="24" height="44" rx="10" />
+          <ellipse cx={CX - 30} cy={84} rx="6" ry="9" />
+          <ellipse cx={CX + 30} cy={84} rx="6" ry="9" />
           <ellipse cx={CX} cy={80} rx="31" ry="37" />
         </g>
-        <path d={`M ${CX - 31} 78 Q ${CX - 30} 38 ${CX + 1} 40 Q ${CX + 32} 40 ${CX + 32} 78 Q ${CX + 26} 56 ${CX} 55 Q ${CX - 25} 56 ${CX - 31} 78 Z`} fill="#2a1d17" />
+        <ellipse cx={CX} cy={80} rx="31" ry="37" fill="url(#ww-skin)" />
+        <path d={`M ${CX - 12} 116 q 12 8 24 0 v 6 q -12 7 -24 0 z`} fill="#000" opacity="0.12" />
+        <path d={`M ${CX - 32} 82 Q ${CX - 34} 36 ${CX + 2} 38 Q ${CX + 34} 38 ${CX + 33} 80 Q ${CX + 30} 58 ${CX + 6} 52 Q ${CX - 14} 60 ${CX - 26} 58 Q ${CX - 30} 66 ${CX - 32} 82 Z`} fill="#2a1d17" />
+        <path d={`M ${CX - 18} 46 Q ${CX + 4} 40 ${CX + 22} 50`} stroke="#4a362c" strokeWidth="3" fill="none" strokeLinecap="round" opacity="0.6" />
 
         {bottom && !isDress && L(bottom, <Bottom item={bottom} d={d} />)}
         {shoes && L(shoes, <Shoes item={shoes} />)}

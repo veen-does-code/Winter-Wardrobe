@@ -1,0 +1,7 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    { "Sid": "UploadViewDeletePhotos", "Effect": "Allow", "Action": ["s3:PutObject", "s3:GetObject", "s3:DeleteObject"], "Resource": "arn:aws:s3:::winter-wardrobe-naveen-2026/uploads/*" },
+    { "Sid": "ListAndDeleteItems", "Effect": "Allow", "Action": ["dynamodb:Query", "dynamodb:DeleteItem"], "Resource": "arn:aws:dynamodb:ap-southeast-2:410126553088:table/WardrobeItems" }
+  ]
+}

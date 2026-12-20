@@ -382,6 +382,146 @@ select {
   font: 800 1.35rem/1 var(--display);
 }
 
+/* Plan box ------------------------------------------------------------ */
+
+.plan {
+  padding-bottom: 1.5rem;
+  border-bottom: 1px solid var(--frost);
+}
+
+.plan__ask {
+  display: block;
+  margin-bottom: 0.6rem;
+  font: 700 1.15rem/1.3 var(--display);
+}
+
+.plan__row {
+  display: flex;
+  gap: 0.75rem;
+  max-width: 820px;
+}
+
+.plan__input {
+  flex: 1;
+  min-width: 0;
+  height: 3.1rem;
+  padding: 0 1rem;
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  background: #fff;
+  font-size: 1.05rem;
+}
+
+.plan__go {
+  height: 3.1rem;
+  padding: 0 1.4rem;
+}
+
+.plan__examples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0.75rem 0 1.25rem;
+}
+
+.chip--quiet {
+  color: var(--ink-soft);
+  background: transparent;
+}
+
+.chip--quiet:hover {
+  color: var(--ink);
+  background: var(--mist);
+}
+
+.plan .controls {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.readout__plan {
+  margin: 0.6rem 0 0;
+  padding-left: 0.75rem;
+  border-left: 3px solid var(--pine);
+  font-weight: 700;
+}
+
+/* Warmth meter and pieces ---------------------------------------------- */
+
+.meter__head {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  margin-bottom: 0.45rem;
+}
+
+.meter__value {
+  font: 800 2rem/1 var(--display);
+  color: var(--scarf);
+}
+
+.meter__track {
+  position: relative;
+  height: 12px;
+  border-radius: 6px;
+  background: var(--mist);
+  border: 1px solid var(--frost);
+}
+
+.meter__fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 6px;
+  background: var(--scarf);
+  transition: width 0.5s ease-out;
+}
+
+.meter__mark {
+  position: absolute;
+  top: -5px;
+  bottom: -5px;
+  width: 3px;
+  margin-left: -1px;
+  border-radius: 2px;
+  background: var(--ink);
+}
+
+.pieces {
+  list-style: none;
+  margin: 1.25rem 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.piece {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.piece__photo {
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid var(--frost);
+  border-radius: 10px;
+  background: #fff;
+}
+
+.piece__photo .garment {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  padding: 6px;
+}
+
+.piece__name {
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
 /* Dressing room ------------------------------------------------------- */
 
 .dressing {
@@ -471,7 +611,7 @@ select {
 }
 
 .stage {
-  background: #fff;
+  background: linear-gradient(180deg, #fbfcfd 0%, #f2f5f7 100%);
   border: 1px solid var(--frost);
   border-radius: 14px;
   padding: 0.9rem 0.9rem 1rem;
@@ -796,13 +936,17 @@ select {
   .controls .button {
     width: 100%;
   }
+  .plan__row {
+    flex-direction: column;
+  }
   .readout {
     margin-top: 1.5rem;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .thermo__fill {
+  .thermo__fill,
+  .meter__fill {
     transition: none;
   }
   .fig-layer {

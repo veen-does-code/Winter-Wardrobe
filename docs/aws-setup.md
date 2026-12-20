@@ -12,8 +12,7 @@ AWS Free plan locks new projects to a single region, so keep every resource ther
 | Lambda | `tagItem` | Python, timeout 30 s, env `TABLE_NAME=WardrobeItems`, code in `backend/tag_item/` |
 | Lambda trigger | S3 → `tagItem` | All object create events, prefix `uploads/` |
 | Lambda | `getOutfits` | Python, timeout 15 s, env `TABLE_NAME=WardrobeItems`, code in `backend/get_outfits/` |
-| IAM | `getOutfits` execution role | `AmazonDynamoDBReadOnlyAccess` |
-| IAM | `tagItem` execution role | `AmazonRekognitionReadOnlyAccess`, `AmazonS3ReadOnlyAccess`, `AmazonDynamoDBFullAccess` (to be tightened, see issues) |
+| IAM | all three Lambda roles | Least-privilege inline policies, see `docs/iam/` |
 
 ## S3 key layout
 

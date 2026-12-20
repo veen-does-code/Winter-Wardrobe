@@ -26,7 +26,10 @@ export const sampleItems = [
 const byId = Object.fromEntries(sampleItems.map((i) => [i.itemId, i]));
 const pick = (...ids) => ids.map((id) => byId[id]);
 
-export function sampleOutfits({ city = "Delhi", occasion = "casual", tempC }) {
+export function sampleOutfits({ city = "Delhi", describe = "", tempC }) {
+  const occasion = /interview|office|work|meeting/i.test(describe) ? "work"
+    : /wedding|sangeet|reception/i.test(describe) ? "a wedding or function"
+    : /trek|hike/i.test(describe) ? "a trek" : /date|dinner|party/i.test(describe) ? "a night out" : "a casual day out";
   const t = tempC !== undefined ? Number(tempC) : 6;
   const target = Math.max(0, (25 - t) / 2.5);
   const cold = t < 10;
@@ -59,6 +62,7 @@ export function sampleOutfits({ city = "Delhi", occasion = "casual", tempC }) {
     itemCount: sampleItems.length,
     outfits,
     message: null,
+    plan: describe ? { summary: `Planning for ${occasion}.` } : null,
     gaps: [
       { label: "smart shoes", layer: "footwear", hex: "#1d1f24", unlocksTonight: 4, unlocksColder: 3,
         reason: `4 more ${occasion} outfits for tonight, and 3 for a night around ${Math.round(t - 6)}\u00a0°C. Pairs with your shirt and trousers.` },

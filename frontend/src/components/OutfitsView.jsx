@@ -1,8 +1,17 @@
 import { useEffect, useState } from "react";
 import { getOutfits, listItems } from "../api.js";
-import { LAYER_ORDER, OCCASIONS, UNDERTONES, categoryName } from "../labels.js";
+import { LAYER_ORDER, UNDERTONES, categoryName } from "../labels.js";
+
+const EXAMPLES = [
+  "Dinner date on a rooftop, smart casual",
+  "Job interview, want to look sharp",
+  "College fest with friends, something comfy",
+  "Cousin's sangeet, dressy",
+  "Weekend trek, mostly outdoors",
+];
 import Figure, { BUILDS, DEFAULT_SHAPE, SKIN_TONES } from "./Figure.jsx";
 import Garment from "./Garment.jsx";
+import { displayColour } from "../colour.js";
 
 const PREFS_KEY = "winter-wardrobe-prefs";
 
@@ -22,20 +31,21 @@ function savePrefs(p) {
   }
 }
 
-function Thermometer({ warmth, target }) {
-  const max = Math.max(target + 4, warmth, 6);
+function WarmthMeter({ warmth, target }) {
+  const max = Math.max(target + 4, warmth + 1, 8);
   const fill = Math.min(100, (warmth / max) * 100);
   const mark = Math.min(100, (target / max) * 100);
+  const verdict = warmth < target - 0.5 ? "a little light" : warmth > target + 3 ? "on the warm side" : "just right";
   return (
-    <div className="thermo" role="img" aria-label={`Warmth ${warmth}, about ${Math.round(target)} needed`}>
-      <div className="thermo__tube">
-        <div className="thermo__fill" style={{ height: `${fill}%` }} />
-        <div className="thermo__mark" style={{ bottom: `${mark}%` }}>
-          <span>needs {Math.round(target)}</span>
-        </div>
+    <div className="meter" role="img" aria-label={`Warmth ${warmth}, about ${Math.round(target)} needed: ${verdict}`}>
+      <div className="meter__head">
+        <span className="meter__value">{warmth}</span>
+        <span className="muted">warmth, about {Math.round(target)} needed: {verdict}</span>
       </div>
-      <div className="thermo__bulb" />
-      <div className="thermo__value">{warmth}</div>
+      <div className="meter__track">
+        <div className="meter__fill" style={{ width: `${fill}%` }} />
+        <div className="meter__mark" style={{ left: `${mark}%` }} />
+      </div>
     </div>
   );
 }
@@ -46,17 +56,15 @@ function OutfitDetail({ outfit, target, photos }) {
   );
   return (
     <div className="detail">
-      <div className="outfit__body">
-        <ol className="stack">
-          {items.map((it) => (
-            <li key={it.itemId} className={`stack__item stack__item--${it.layer}`}>
-              <Garment item={{ ...it, imageUrl: photos[it.itemId] }} />
-              <span className="stack__label">{categoryName(it.category)}</span>
-            </li>
-          ))}
-        </ol>
-        <Thermometer warmth={outfit.warmth} target={target} />
-      </div>
+      <WarmthMeter warmth={outfit.warmth} target={target} />
+      <ul className="pieces">
+        {items.map((it) => (
+          <li key={it.itemId} className="piece">
+            <div className="piece__photo"><Garment item={{ ...it, imageUrl: photos[it.itemId] }} /></div>
+            <span className="piece__name">{categoryName(it.category)}</span>
+          </li>
+        ))}
+      </ul>
       <p className="outfit__why">{outfit.explanation}</p>
     </div>
   );
@@ -140,7 +148,7 @@ function DressingRoom({ result, photos, shape, onShape }) {
             <button key={it.itemId} type="button" className="chip" aria-pressed={!hidden.has(it.itemId)}
               onClick={() => toggle(it.itemId)}
               title={hidden.has(it.itemId) ? "Put it back on" : "Take it off"}>
-              <span className="swatch" style={{ background: it.colors?.[0]?.hex || "#9AA5AE" }} />
+              <span className="swatch" style={{ background: displayColour(it) }} />
               {categoryName(it.category)}
             </button>
           ))}
@@ -178,7 +186,7 @@ function BuyNext({ gaps }) {
 export default function OutfitsView() {
   const saved = loadPrefs();
   const [city, setCity] = useState(saved.city || "Delhi");
-  const [occasion, setOccasion] = useState(saved.occasion || "casual");
+  const [describe, setDescribe] = useState(saved.describe || "Dinner with friends, smart casual");
   const [undertone, setUndertone] = useState(saved.undertone || "");
   const [shape, setShape] = useState({ ...DEFAULT_SHAPE, ...(saved.shape || {}) });
   const [useLive, setUseLive] = useState(true);
@@ -192,10 +200,10 @@ export default function OutfitsView() {
     e?.preventDefault();
     setBusy(true);
     setError("");
-    savePrefs({ city, occasion, undertone, shape });
+    savePrefs({ city, describe, undertone, shape });
     try {
       const [res, items] = await Promise.all([
-        getOutfits({ city, occasion, undertone, tempC: useLive ? null : tempC }),
+        getOutfits({ city, describe, undertone, tempC: useLive ? null : tempC }),
         listItems(),
       ]);
       setPhotos(Object.fromEntries(items.map((i) => [i.itemId, i.imageUrl])));
@@ -211,45 +219,52 @@ export default function OutfitsView() {
 
   function changeShape(next) {
     setShape(next);
-    savePrefs({ city, occasion, undertone, shape: next });
+    savePrefs({ city, describe, undertone, shape: next });
   }
 
   const w = result?.weather;
   return (
     <div className="outfits">
-      <form className="controls" onSubmit={run}>
-        <label className="field">
-          <span>City</span>
-          <input value={city} onChange={(e) => setCity(e.target.value)} required />
-        </label>
-        <label className="field">
-          <span>Occasion</span>
-          <select value={occasion} onChange={(e) => setOccasion(e.target.value)}>
-            {OCCASIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-          </select>
-        </label>
-        <label className="field">
-          <span>Skin undertone</span>
-          <select value={undertone} onChange={(e) => setUndertone(e.target.value)}>
-            {UNDERTONES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-          </select>
-        </label>
-        <fieldset className="field field--weather">
-          <legend>Weather</legend>
-          <label className="check">
-            <input type="checkbox" checked={useLive} onChange={(e) => setUseLive(e.target.checked)} />
-            Live forecast
+      <form className="plan" onSubmit={run}>
+        <label className="plan__ask" htmlFor="describe">Where are you going, and how do you want to look?</label>
+        <div className="plan__row">
+          <input id="describe" className="plan__input" value={describe}
+            onChange={(e) => setDescribe(e.target.value)}
+            placeholder="e.g. Dinner on a rooftop, smart casual" />
+          <button className="button plan__go" type="submit" disabled={busy}>
+            {busy ? "Dressing you…" : "Get outfits"}
+          </button>
+        </div>
+        <div className="plan__examples" aria-label="Examples">
+          {EXAMPLES.map((ex) => (
+            <button key={ex} type="button" className="chip chip--quiet" onClick={() => setDescribe(ex)}>{ex}</button>
+          ))}
+        </div>
+        <div className="controls">
+          <label className="field">
+            <span>City</span>
+            <input value={city} onChange={(e) => setCity(e.target.value)} required />
           </label>
-          {!useLive && (
-            <label className="range">
-              <input type="range" min="-10" max="30" value={tempC} onChange={(e) => setTempC(Number(e.target.value))} />
-              <span>{tempC} °C</span>
+          <label className="field">
+            <span>Skin undertone</span>
+            <select value={undertone} onChange={(e) => setUndertone(e.target.value)}>
+              {UNDERTONES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            </select>
+          </label>
+          <fieldset className="field field--weather">
+            <legend>Weather</legend>
+            <label className="check">
+              <input type="checkbox" checked={useLive} onChange={(e) => setUseLive(e.target.checked)} />
+              Live forecast
             </label>
-          )}
-        </fieldset>
-        <button className="button" type="submit" disabled={busy}>
-          {busy ? "Dressing you…" : "Get outfits"}
-        </button>
+            {!useLive && (
+              <label className="range">
+                <input type="range" min="-10" max="30" value={tempC} onChange={(e) => setTempC(Number(e.target.value))} />
+                <span>{tempC} °C</span>
+              </label>
+            )}
+          </fieldset>
+        </div>
       </form>
 
       {error && <p className="notice notice--error">{error}</p>}
@@ -268,6 +283,7 @@ export default function OutfitsView() {
               {w.source === "sample" && "Sample forecast."}
               {" "}Outfits need a warmth of about {Math.round(result.targetWarmth)}.
             </p>
+            {result.plan?.summary && <p className="readout__plan">{result.plan.summary}</p>}
           </div>
         </header>
       )}
