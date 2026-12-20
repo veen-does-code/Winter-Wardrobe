@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { deleteItem, listItems, uploadPhoto, usingSampleData } from "../api.js";
 import { LAYER_NAMES, LAYER_ORDER, categoryName } from "../labels.js";
 import Garment from "./Garment.jsx";
-import { displayColour } from "../colour.js";
+import { displayColour, colourName } from "../colour.js";
 
 const ACCEPTED = ["image/jpeg", "image/png", "image/webp"];
 
@@ -139,7 +139,7 @@ export default function WardrobeView() {
                 </div>
                 <div className="tile__sub">
                   <span className="swatch" style={{ background: displayColour(item) }} />
-                  {item.colors?.[0]?.name || "colour unknown"}, {item.fit ? `${item.fit}, ` : ""}{item.formality}
+                  {colourName(item)}, {item.fit ? `${item.fit}, ` : ""}{item.formality}
                 </div>
                 {item.vibe?.length > 0 && (
                   <div className="vibes">{item.vibe.map((v) => <span key={v} className="vibe">{v}</span>)}</div>

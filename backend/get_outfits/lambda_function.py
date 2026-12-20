@@ -237,8 +237,63 @@ def ai_plan(text):
             "city": city, "matched": [], "vibe": str(p.get("vibe") or "")[:40], "source": "gemini"}
 
 
+NEUTRAL_NAMES = {"black", "grey", "gray", "white", "silver"}
+
+
+def _rgb(h):
+    h = (h or "#8a939b").lstrip("#").ljust(6, "0")[:6]
+    return [int(h[k:k + 2], 16) for k in (0, 2, 4)]
+
+
+def colour_name(i):
+    """Rekognition calls most things 'grey'. Gemini-tagged items keep their
+    name; for the rest, name the blended shade (same rules as the site)."""
+    cols = [c for c in (i.get("colors") or []) if c.get("hex")]
+    if i.get("aiLook") and cols:
+        return cols[0].get("name", "")
+    if not cols:
+        return ""
+    top = [c for c in cols[:3] if float(c.get("percent", 100)) >= 5] or cols[:1]
+    tot = sum(float(c.get("percent", 100)) for c in top) or 1
+    raw = [sum(_rgb(c["hex"])[k] * float(c.get("percent", 100)) for c in top) / tot for k in range(3)]
+    neutral = sum(float(c.get("percent", 100)) for c in top
+                  if str(c.get("name", "")).lower() in NEUTRAL_NAMES) / tot >= 0.6
+    mix = raw
+    if neutral:
+        g = 0.299 * raw[0] + 0.587 * raw[1] + 0.114 * raw[2]
+        keep = 0.25 if g < 90 else 0.6
+        mix = [g + (v - g) * keep for v in raw]
+    mx, mn = max(mix), min(mix)
+    light = (mx + mn) / 2 / 255
+    sat = 0 if mx == mn else (mx - mn) / 255 / (1 - abs(2 * light - 1) or 1)
+    if i.get("category") == "jeans":
+        return "dark denim" if light < 0.3 else "light wash denim" if light > 0.55 else "mid blue denim"
+    if light < 0.2:
+        return "black"
+    if sat < 0.12 or mx - mn < 18:
+        if light > 0.35 and raw[2] - raw[0] >= 18 and raw[2] >= raw[1]:
+            return "light blue-grey" if light > 0.62 else "blue-grey"
+        return ("white" if light > 0.82 else "light grey" if light > 0.62
+                else "charcoal" if light < 0.32 else "grey")
+    r, g, b = mix
+    if mx == r:
+        h = ((g - b) / (mx - mn)) % 6
+    elif mx == g:
+        h = (b - r) / (mx - mn) + 2
+    else:
+        h = (r - g) / (mx - mn) + 4
+    h = (h * 60 + 360) % 360
+    if 15 <= h < 50 and light > 0.5 and sat < 0.65:
+        return "camel"
+    hue = ("red" if h < 15 or h >= 345 else ("brown" if light < 0.45 else "orange") if h < 40
+           else ("olive" if light < 0.45 else "yellow") if h < 65 else "green" if h < 165
+           else "teal" if h < 195 else "blue" if h < 255 else "purple" if h < 290 else "pink")
+    muted = "slate blue" if sat < 0.3 and hue == "blue" else f"muted {hue}" if sat < 0.3 else hue
+    return f"dark {muted}" if light < 0.3 else f"light {muted}" if light > 0.7 else muted
+
+
 def _describe_item(i):
-    colour = (i.get("colors") or [{}])[0].get("name", "")
+    colour = colour_name(i)
     extra = " ".join(str(i.get(k, "")) for k in ("fit", "pattern", "material") if i.get(k))
     vibe = ", ".join(i.get("vibe") or [])
     return f"{colour} {extra} {nice(i['category'])}".replace("  ", " ").strip() + (f" ({vibe})" if vibe else "")

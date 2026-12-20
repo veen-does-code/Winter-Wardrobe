@@ -50,3 +50,45 @@ function neutralise(c, name) {
   const keep = grey < 90 ? 0.25 : 0.6;
   return toHex(c.map((v) => grey + (v - grey) * keep));
 }
+
+// Rekognition's colour words are mostly "grey" (it snaps to slate greys).
+// Gemini-tagged items keep their own name; for the rest we name the shade
+// we actually draw.
+export function colourName(item) {
+  const given = item?.colors?.[0]?.name;
+  if (item?.aiLook && given) return given;
+  const [r, g, b] = rgb(displayColour(item));
+  const max = Math.max(r, g, b), min = Math.min(r, g, b);
+  const light = (max + min) / 2 / 255;
+  const sat = max === min ? 0 : (max - min) / 255 / (1 - Math.abs(2 * light - 1));
+  if (item?.category === "jeans") return light < 0.3 ? "dark denim" : light > 0.55 ? "light wash denim" : "mid blue denim";
+  if (light < 0.2) return "black";
+  if (sat < 0.12 || max - min < 18) {
+    // Rekognition files blue-grey (chambray, washed fleece) under "grey";
+    // the unflattened blend still leans blue, so say so.
+    const [rr, rg, rb] = rgb(rawBlend(item));
+    if (light > 0.35 && rb - rr >= 18 && rb >= rg) return light > 0.62 ? "light blue-grey" : "blue-grey";
+    if (light > 0.82) return "white";
+    if (light > 0.62) return "light grey";
+    if (light < 0.32) return "charcoal";
+    return "grey";
+  }
+  let h = 0;
+  if (max === r) h = ((g - b) / (max - min)) % 6;
+  else if (max === g) h = (b - r) / (max - min) + 2;
+  else h = (r - g) / (max - min) + 4;
+  h = (h * 60 + 360) % 360;
+  if (h >= 15 && h < 50 && light > 0.5 && sat < 0.65) return "camel";
+  const hue = h < 15 || h >= 345 ? "red" : h < 40 ? (light < 0.45 ? "brown" : "orange")
+    : h < 65 ? (light < 0.45 ? "olive" : "yellow") : h < 165 ? "green" : h < 195 ? "teal"
+    : h < 255 ? "blue" : h < 290 ? "purple" : "pink";
+  const muted = sat < 0.3 && hue === "blue" ? "slate blue" : sat < 0.3 ? `muted ${hue}` : hue;
+  return light < 0.3 ? `dark ${muted}` : light > 0.7 ? `light ${muted}` : muted;
+}
+
+function rawBlend(item) {
+  const top = (item?.colors || []).filter((c) => c && c.hex).slice(0, 3);
+  if (!top.length) return "#8a939b";
+  const total = top.reduce((s, c) => s + (c.percent ?? 1), 0) || 1;
+  return toHex([0, 1, 2].map((k) => top.reduce((s, c) => s + rgb(c.hex)[k] * (c.percent ?? 1), 0) / total));
+}
