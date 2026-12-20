@@ -56,6 +56,7 @@ function OutfitDetail({ outfit, target, photos }) {
   );
   return (
     <div className="detail">
+      {outfit.title && <h3 className="detail__title">{outfit.title}</h3>}
       <WarmthMeter warmth={outfit.warmth} target={target} />
       <ul className="pieces">
         {items.map((it) => (
@@ -65,6 +66,12 @@ function OutfitDetail({ outfit, target, photos }) {
           </li>
         ))}
       </ul>
+      {(outfit.styleNote || outfit.colourNote) && (
+        <div className="stylist">
+          {outfit.styleNote && <p><span className="stylist__label">Wear it</span>{outfit.styleNote}</p>}
+          {outfit.colourNote && <p><span className="stylist__label">Colour</span>{outfit.colourNote}</p>}
+        </div>
+      )}
       <p className="outfit__why">{outfit.explanation}</p>
     </div>
   );
@@ -160,12 +167,15 @@ function DressingRoom({ result, photos, shape, onShape }) {
   );
 }
 
-function BuyNext({ gaps }) {
+function BuyNext({ gaps, ai }) {
   if (!gaps?.length) return null;
   return (
     <section className="buynext" aria-labelledby="buynext-title">
       <h2 id="buynext-title" className="buynext__title">Buy next</h2>
-      <p className="muted">What your wardrobe is missing for this weather and occasion.</p>
+      <p className="muted">
+        {ai ? "Picked for this plan, this weather and the colours you already own."
+            : "What your wardrobe is missing for this weather and plan."}
+      </p>
       <ul className="buynext__list">
         {gaps.map((g) => (
           <li key={g.label} className="buynext__item">
@@ -175,10 +185,22 @@ function BuyNext({ gaps }) {
             <div>
               <p className="buynext__name">{g.label.charAt(0).toUpperCase() + g.label.slice(1)}</p>
               <p className="buynext__why">{g.reason}</p>
+              {g.shops?.length > 0 && (
+                <>
+                  <div className="buynext__shops">
+                    {g.shops.map((s) => (
+                      <a key={s.store} className="shop" href={s.url} target="_blank" rel="noopener noreferrer">
+                        {s.label}<span aria-hidden="true"> ↗</span>
+                      </a>
+                    ))}
+                  </div>
+                </>
+              )}
             </div>
           </li>
         ))}
       </ul>
+      <p className="shop__note">Links open store searches sorted by customer rating. Check reviews and size before buying.</p>
     </section>
   );
 }
@@ -299,7 +321,7 @@ export default function OutfitsView() {
         <DressingRoom result={result} photos={photos} shape={shape} onShape={changeShape} />
       )}
 
-      <BuyNext gaps={result?.gaps} />
+      <BuyNext gaps={result?.gaps} ai={result?.ai} />
     </div>
   );
 }

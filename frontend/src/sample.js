@@ -44,6 +44,12 @@ export function sampleOutfits({ city = "Delhi", describe = "", tempC }) {
         [pick("sweater", "tshirt", "trousers", "boots"), "a t-shirt with a sweater on top. The green sweater is the one accent against neutrals."],
         [pick("hoodie", "shirt", "jeans", "sneakers"), "a shirt with a hoodie on top. All neutral colours, so everything goes together."],
       ];
+  const titles = ["Midnight Clean", "Soft Armour", "Campus Cosy"];
+  const notes = [
+    ["Half-tuck the shirt, let the scarf hang long and open, and keep the coat unbuttoned so the layers show.", "Black, grey and denim stay cool and quiet, so the red scarf is the one thing people notice."],
+    ["Push the sweater sleeves up a little over the jacket cuffs and roll the trousers once above the boots.", "Green and blue sit side by side on the colour wheel, so they feel calm together."],
+    ["Wear the hoodie under the coat with the hood out over the collar for a relaxed look.", "All neutrals: let texture do the work instead of colour."],
+  ];
   const outfits = sets.map(([items, why], i) => {
     const warmth = items
       .filter((x) => ["base", "mid", "outer", "accessory"].includes(x.layer))
@@ -53,6 +59,7 @@ export function sampleOutfits({ city = "Delhi", describe = "", tempC }) {
       warmth,
       score: 5 - i,
       explanation: `Feels like ${Math.round(t)}\u00a0°C in ${city}, so ${why} Works for ${occasion}.`,
+      title: titles[i], styleNote: notes[i][0], colourNote: notes[i][1],
     };
   });
   return {
@@ -63,11 +70,16 @@ export function sampleOutfits({ city = "Delhi", describe = "", tempC }) {
     outfits,
     message: null,
     plan: describe ? { summary: `Planning for ${occasion}.` } : null,
+    ai: true,
     gaps: [
-      { label: "smart shoes", layer: "footwear", hex: "#1d1f24", unlocksTonight: 4, unlocksColder: 3,
-        reason: `4 more ${occasion} outfits for tonight, and 3 for a night around ${Math.round(t - 6)}\u00a0°C. Pairs with your shirt and trousers.` },
-      { label: "thermal top", layer: "base", hex: "#e9e6df", unlocksTonight: 6, unlocksColder: 8,
-        reason: `6 more ${occasion} outfits for tonight, and 8 for a night around ${Math.round(t - 6)}\u00a0°C. Pairs with your jeans and jacket.` },
+      { label: "black leather chelsea boots", layer: "footwear", hex: "#1d1f24", unlocksTonight: 4, unlocksColder: 3,
+        shops: [{ store: "Amazon", label: "Amazon, sorted by rating", url: "https://www.amazon.in/s?k=black+leather+chelsea+boots&s=review-rank" },
+                { store: "Myntra", label: "Myntra", url: "https://www.myntra.com/black-leather-chelsea-boots?rawQuery=black+leather+chelsea+boots" }],
+        reason: "Sharper than your casual boots for a night out. Pairs with your shirt and trousers." },
+      { label: "cream ribbed thermal top", layer: "base", hex: "#e9e6df", unlocksTonight: 6, unlocksColder: 8,
+        shops: [{ store: "Amazon", label: "Amazon, sorted by rating", url: "https://www.amazon.in/s?k=cream+ribbed+thermal+top&s=review-rank" },
+                { store: "Myntra", label: "Myntra", url: "https://www.myntra.com/cream-ribbed-thermal-top?rawQuery=cream+ribbed+thermal+top" }],
+        reason: "A warm base layer for colder nights, hidden under your jacket. Pairs with your jeans." },
     ],
   };
 }

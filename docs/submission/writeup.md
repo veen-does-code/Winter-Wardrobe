@@ -48,13 +48,16 @@ repeat the same pieces.
 | **AWS Amplify Hosting** | Builds and hosts the React app from GitHub |
 | **AWS IAM** | Least-privilege inline policy per Lambda |
 
-Weather comes from Open-Meteo (free, no key).
+Outside AWS: **Google Gemini** (called from the Lambdas) looks at each photo to
+name its real colours, pattern, fit and vibe, reads the plan sentence, writes
+the styling notes and picks specific pieces to buy. The rule engine still
+decides which outfits are valid, and the app falls back to rules if Gemini is
+unavailable. Weather comes from Open-Meteo (free, no key).
 
 ## What I'd do next
 
-- Use Amazon Bedrock for richer plan reading and outfit explanations (model
-  access was blocked on the Free plan during the event, so plan reading uses
-  keyword rules)
+- Move the AI layer to Amazon Bedrock (model access was blocked on the Free
+  plan during the event, so Gemini is used instead)
 - Sign-in with Amazon Cognito so each person has their own wardrobe
 - Learn from which outfits people actually wear
 

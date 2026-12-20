@@ -20,7 +20,10 @@ Input (Lambda test event, or API Gateway query string):
   tempC       optional override for the temperature (handy for demos)
 
 Environment variables:
-  TABLE_NAME  DynamoDB table name (default: WardrobeItems)
+  TABLE_NAME      DynamoDB table name (default: WardrobeItems)
+  GEMINI_API_KEY  optional; turns on the AI stylist (plan reading, styling
+                  notes, specific pieces to buy). Rules still pick the outfits.
+  GEMINI_MODEL    optional, default gemini-2.5-flash
 """
 
 import itertools
@@ -165,7 +168,122 @@ def describe_plan(plan, feels_c):
 
 
 # --------------------------------------------------------------------------
-# Weather
+# Gemini (optional AI layer). Set GEMINI_API_KEY on the Lambda to turn it on.
+# Every caller falls back to the rule-based result if this returns None.
+# --------------------------------------------------------------------------
+import base64 as _b64
+import json as _json
+import os as _os
+import urllib.request as _req
+
+GEMINI_KEY = _os.environ.get("GEMINI_API_KEY", "").strip()
+GEMINI_MODEL = _os.environ.get("GEMINI_MODEL", "gemini-2.5-flash").strip()
+GEMINI_TIMEOUT = float(_os.environ.get("GEMINI_TIMEOUT", "9"))
+
+
+def gemini_json(prompt, image_bytes=None, mime="image/jpeg", temperature=0.4):
+    """Ask Gemini for a JSON answer. Returns a dict/list, or None on any failure."""
+    if not GEMINI_KEY:
+        return None
+    parts = [{"text": prompt}]
+    if image_bytes:
+        parts.append({"inline_data": {"mime_type": mime,
+                                      "data": _b64.b64encode(image_bytes).decode()}})
+    body = _json.dumps({
+        "contents": [{"role": "user", "parts": parts}],
+        "generationConfig": {"temperature": temperature,
+                             "responseMimeType": "application/json"},
+    }).encode()
+    url = (f"https://generativelanguage.googleapis.com/v1beta/models/"
+           f"{GEMINI_MODEL}:generateContent")
+    request = _req.Request(url, data=body, method="POST", headers={
+        "Content-Type": "application/json", "x-goog-api-key": GEMINI_KEY})
+    try:
+        with _req.urlopen(request, timeout=GEMINI_TIMEOUT) as r:
+            data = _json.loads(r.read().decode())
+        text = data["candidates"][0]["content"]["parts"][0]["text"]
+        text = text.strip().removeprefix("```json").removeprefix("```").removesuffix("```")
+        return _json.loads(text)
+    except Exception as e:  # network, quota, bad JSON, blocked content
+        print(f"gemini call failed: {type(e).__name__}: {e}")
+        return None
+
+
+# --------------------------------------------------------------------------
+# AI stylist
+# --------------------------------------------------------------------------
+from urllib.parse import quote_plus as _q
+
+PLAN_PROMPT = """Read this plan for what someone is dressing for: "{text}"
+Reply with JSON only:
+{{"occasion": one of ["casual","college","office","wedding","night out","trek"],
+ "style": "formal" | "smart" | "casual" | null,
+ "outdoors": true if they will spend real time outside (rooftop, safari, trek, walk, market...),
+ "city": a city or town they named, else null,
+ "vibe": 2-4 words for the look they want (e.g. "clean date night", "cosy campus")}}"""
+
+
+def ai_plan(text):
+    p = gemini_json(PLAN_PROMPT.format(text=text.replace('"', "'")[:300]), temperature=0.1)
+    if not isinstance(p, dict) or p.get("occasion") not in OCCASIONS:
+        return None
+    style = p.get("style") if p.get("style") in STYLE_ALLOWED else None
+    city = p.get("city") if isinstance(p.get("city"), str) and p["city"].strip() else None
+    return {"occasion": p["occasion"], "style": style, "outdoors": bool(p.get("outdoors")),
+            "city": city, "matched": [], "vibe": str(p.get("vibe") or "")[:40], "source": "gemini"}
+
+
+def _describe_item(i):
+    colour = (i.get("colors") or [{}])[0].get("name", "")
+    extra = " ".join(str(i.get(k, "")) for k in ("fit", "pattern", "material") if i.get(k))
+    vibe = ", ".join(i.get("vibe") or [])
+    return f"{colour} {extra} {nice(i['category'])}".replace("  ", " ").strip() + (f" ({vibe})" if vibe else "")
+
+
+STYLIST_PROMPT = """You are a sharp, friendly stylist for Gen Z (18-26) in India.
+Plan: "{plan}". Weather: feels like {feels} °C. Skin undertone: {undertone}.
+Their wardrobe: {wardrobe}.
+Outfits already chosen for warmth and occasion (do NOT swap pieces):
+{outfits}
+
+Reply with JSON only:
+{{"outfits": [one object per outfit, same order:
+   {{"title": 2-4 word name with personality (no emojis),
+     "styleNote": one or two sentences on HOW to wear it right now: tuck, cuff, roll, layering what shows, fit, shoes, one small accessory if it helps,
+     "colourNote": one sentence on why these colours work together and with a {undertone} undertone (name the colours)}}],
+ "gaps": [up to 3 specific pieces to buy that would upgrade outfits for THIS plan and weather and fit their wardrobe's colours:
+   {{"item": specific piece with colour, fit and material (e.g. "charcoal oversized wool-blend overshirt"),
+     "layer": one of ["base","mid","outer","bottom","footwear","accessory"],
+     "hex": "#rrggbb" main colour,
+     "why": one sentence naming which of their pieces it pairs with,
+     "query": short shopping search query for it}}]}}
+Be specific and current, not generic. No brand names. Keep each note under 35 words."""
+
+
+def shop_links(query):
+    q = query.strip()
+    slug = "-".join(q.lower().split())
+    return [
+        {"store": "Amazon", "label": "Amazon, sorted by rating",
+         "url": f"https://www.amazon.in/s?k={_q(q)}&s=review-rank"},
+        {"store": "Myntra", "label": "Myntra",
+         "url": f"https://www.myntra.com/{_q(slug)}?rawQuery={_q(q)}"},
+    ]
+
+
+def ai_stylist(plan_text, feels, undertone, items, outfits):
+    if not GEMINI_KEY or not outfits:
+        return None
+    wardrobe = "; ".join(_describe_item(i) for i in items[:40])
+    lines = []
+    for n, o in enumerate(outfits, 1):
+        lines.append(f"{n}. " + ", ".join(_describe_item(i) for i in o["items"]))
+    res = gemini_json(STYLIST_PROMPT.format(
+        plan=(plan_text or "a regular winter day").replace('"', "'")[:300],
+        feels=r0(feels), undertone=undertone or "unknown",
+        wardrobe=wardrobe, outfits="\n".join(lines)), temperature=0.6)
+    return res if isinstance(res, dict) else None
+
 # --------------------------------------------------------------------------
 
 def _get_json(url, timeout=4):
@@ -431,6 +549,8 @@ def find_gaps(items, feels_c, occasion, undertone, have_outfits_tonight, style=N
             continue
         if cat in WARM_ONLY and feels_c >= WARM_ONLY_MAX_C:
             continue
+        if cat in CASUAL_ONLY_ACCESSORIES and style in ("smart", "formal"):
+            continue
         extra = {"itemId": f"suggest-{cat}", "category": cat, "layer": layer,
                  "warmth": warmth, "formality": formality,
                  "colors": [{"name": "neutral", "hex": hexc, "percent": 100}]}
@@ -568,7 +688,8 @@ def lambda_handler(event, context):
     city = p.get("city") or DEFAULT_CITY
     occasion = (p.get("occasion") or "casual").lower()
     undertone = (p.get("undertone") or "").lower()
-    plan = interpret(p["describe"]) if (p.get("describe") or "").strip() else None
+    describe = (p.get("describe") or "").strip()
+    plan = (ai_plan(describe) or {**interpret(describe), "source": "keywords"}) if describe else None
     style = None
     if plan:
         occasion, style = plan["occasion"], plan["style"]
@@ -591,16 +712,39 @@ def lambda_handler(event, context):
     items = load_items(user_id)
     outfits, reason = build_outfits(items, feels, occasion, undertone, style)
 
+    gaps = find_gaps(items, feels, occasion, undertone, bool(outfits), style) if items else []
+    for g in gaps:
+        g["shops"] = shop_links(g["label"])
+    styled = ai_stylist(describe if plan else None, feels, undertone, items, outfits)
+    notes = (styled or {}).get("outfits") or []
+    ai_gaps = []
+    for g in (styled or {}).get("gaps") or []:
+        if not isinstance(g, dict) or not g.get("item"):
+            continue
+        layer = g.get("layer") if g.get("layer") in ("base", "mid", "outer", "bottom", "footwear", "accessory") else "base"
+        hexc = g.get("hex") if isinstance(g.get("hex"), str) and len(g["hex"]) == 7 else "#8a939b"
+        ai_gaps.append({"label": str(g["item"])[:60], "layer": layer, "hex": hexc,
+                        "reason": str(g.get("why", ""))[:200],
+                        "shops": shop_links(str(g.get("query") or g["item"])[:80]),
+                        "source": "gemini"})
+    if ai_gaps:
+        gaps = ai_gaps[:3]
+
     out = []
-    for o in outfits:
+    for n, o in enumerate(outfits):
         out.append({
             "items": [{k: i.get(k) for k in ("itemId", "category", "layer", "warmth",
-                                              "formality", "s3Key", "colors")}
+                                              "formality", "s3Key", "colors", "pattern",
+                                              "fit", "material", "vibe")}
                       for i in o["items"]],
             "warmth": o["warmth"],
             "score": o["score"],
             "explanation": explain(o, feels, target, weather["city"], occasion),
         })
+        note = notes[n] if n < len(notes) and isinstance(notes[n], dict) else {}
+        for k in ("title", "styleNote", "colourNote"):
+            if isinstance(note.get(k), str) and note[k].strip():
+                out[-1][k] = note[k].strip()[:240]
 
     return _response(200, {
         "weather": weather,
@@ -609,7 +753,8 @@ def lambda_handler(event, context):
         "itemCount": len(items),
         "outfits": out,
         "message": reason,
-        "gaps": find_gaps(items, feels, occasion, undertone, bool(outfits), style) if items else [],
+        "gaps": gaps,
+        "ai": bool(styled) or bool(plan and plan.get("source") == "gemini"),
         "plan": ({**plan, "feelsLikeC": feels, "summary": describe_plan(plan, feels)}
                  if plan else None),
     })

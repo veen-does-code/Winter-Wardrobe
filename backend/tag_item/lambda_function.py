@@ -5,8 +5,14 @@ Sends the photo to Amazon Rekognition, turns the labels into wardrobe
 attributes (category, layer, warmth, formality) plus dominant colours,
 and saves the result to the DynamoDB table WardrobeItems.
 
+If GEMINI_API_KEY is set, Gemini also looks at the photo to name its real
+colours, pattern, material, fit and vibe (Rekognition snaps colours to the
+nearest web colour, so a black leather jacket can come back "dark slate grey").
+
 Environment variables:
-    TABLE_NAME  DynamoDB table name (default: WardrobeItems)
+    TABLE_NAME      DynamoDB table name (default: WardrobeItems)
+    GEMINI_API_KEY  optional, turns on the AI look-over
+    GEMINI_MODEL    optional, default gemini-2.5-flash
 """
 
 import json
@@ -17,6 +23,7 @@ from datetime import datetime, timezone
 import boto3
 
 rekognition = boto3.client("rekognition")
+s3 = boto3.client("s3")
 dynamodb = boto3.resource("dynamodb")
 table = dynamodb.Table(os.environ.get("TABLE_NAME", "WardrobeItems"))
 
@@ -123,6 +130,115 @@ def classify(conf):
             "formality": formality, "matchedLabel": label}
 
 
+# --------------------------------------------------------------------------
+# Gemini (optional AI layer). Set GEMINI_API_KEY on the Lambda to turn it on.
+# Every caller falls back to the rule-based result if this returns None.
+# --------------------------------------------------------------------------
+import base64 as _b64
+import json as _json
+import os as _os
+import urllib.request as _req
+
+GEMINI_KEY = _os.environ.get("GEMINI_API_KEY", "").strip()
+GEMINI_MODEL = _os.environ.get("GEMINI_MODEL", "gemini-2.5-flash").strip()
+GEMINI_TIMEOUT = float(_os.environ.get("GEMINI_TIMEOUT", "9"))
+
+
+def gemini_json(prompt, image_bytes=None, mime="image/jpeg", temperature=0.4):
+    """Ask Gemini for a JSON answer. Returns a dict/list, or None on any failure."""
+    if not GEMINI_KEY:
+        return None
+    parts = [{"text": prompt}]
+    if image_bytes:
+        parts.append({"inline_data": {"mime_type": mime,
+                                      "data": _b64.b64encode(image_bytes).decode()}})
+    body = _json.dumps({
+        "contents": [{"role": "user", "parts": parts}],
+        "generationConfig": {"temperature": temperature,
+                             "responseMimeType": "application/json"},
+    }).encode()
+    url = (f"https://generativelanguage.googleapis.com/v1beta/models/"
+           f"{GEMINI_MODEL}:generateContent")
+    request = _req.Request(url, data=body, method="POST", headers={
+        "Content-Type": "application/json", "x-goog-api-key": GEMINI_KEY})
+    try:
+        with _req.urlopen(request, timeout=GEMINI_TIMEOUT) as r:
+            data = _json.loads(r.read().decode())
+        text = data["candidates"][0]["content"]["parts"][0]["text"]
+        text = text.strip().removeprefix("```json").removeprefix("```").removesuffix("```")
+        return _json.loads(text)
+    except Exception as e:  # network, quota, bad JSON, blocked content
+        print(f"gemini call failed: {type(e).__name__}: {e}")
+        return None
+
+
+CATEGORIES = sorted({info[0] for _, info in ITEM_RULES})
+LAYERS = ["base", "mid", "outer", "bottom", "footwear", "accessory"]
+
+LOOK_PROMPT = """You are a fashion stylist looking at one clothing item photo.
+Reply with JSON only:
+{{"category": one of {cats} or "unknown",
+ "layer": one of {layers},
+ "colour": {{"name": plain colour name a stylist would use (e.g. "charcoal", "navy", "olive", "cream", "rust"), "hex": "#rrggbb" of the fabric itself}},
+ "secondary": {{"name": ..., "hex": ...}} or null,
+ "pattern": "solid" | "striped" | "checked" | "printed" | "graphic" | "textured",
+ "material": short word (e.g. "denim", "wool", "leather", "cotton", "fleece"),
+ "fit": "slim" | "regular" | "relaxed" | "oversized",
+ "vibe": up to 3 short tags (e.g. "streetwear", "minimal", "old money", "athleisure", "ethnic", "y2k"),
+ "warmth": 1-5,
+ "formality": "casual" | "smart" | "formal" | "ethnic"}}
+Ignore the background, the hanger and any person; describe only the garment.
+Rekognition's guess was: {guess}."""
+
+
+def ai_look(bucket, key, guess):
+    """Gemini's read of the photo, or None."""
+    if not GEMINI_KEY:
+        return None
+    try:
+        obj = s3.get_object(Bucket=bucket, Key=key)
+        img = obj["Body"].read()
+        mime = obj.get("ContentType") or "image/jpeg"
+    except Exception as e:
+        print(f"could not read photo for AI: {e}")
+        return None
+    if len(img) > 6_000_000:
+        return None
+    look = gemini_json(LOOK_PROMPT.format(cats=CATEGORIES, layers=LAYERS, guess=guess),
+                       image_bytes=img, mime=mime, temperature=0.2)
+    return look if isinstance(look, dict) else None
+
+
+def _hex_ok(h):
+    return isinstance(h, str) and len(h) == 7 and h.startswith("#")
+
+
+def merge_look(info, colors, look):
+    """Prefer Gemini's colours and style details; keep Rekognition's category
+    unless Rekognition didn't recognise the item."""
+    if not look:
+        return info, colors, {}
+    if info["category"] == "unknown" and look.get("category") in CATEGORIES \
+            and look.get("layer") in LAYERS:
+        info = {**info, "category": look["category"], "layer": look["layer"],
+                "matchedLabel": "gemini"}
+        if isinstance(look.get("warmth"), int):
+            info["warmth"] = max(1, min(5, look["warmth"]))
+        if look.get("formality") in ("casual", "smart", "formal", "ethnic"):
+            info["formality"] = look["formality"]
+    c = look.get("colour") or {}
+    if _hex_ok(c.get("hex")):
+        new = [{"name": str(c.get("name", "colour"))[:20].lower(), "hex": c["hex"].lower(), "percent": 85}]
+        s2 = look.get("secondary") or {}
+        if _hex_ok(s2.get("hex")):
+            new.append({"name": str(s2.get("name", "colour"))[:20].lower(), "hex": s2["hex"].lower(), "percent": 15})
+        colors = new
+    style = {k: look[k] for k in ("pattern", "material", "fit") if isinstance(look.get(k), str)}
+    if isinstance(look.get("vibe"), list):
+        style["vibe"] = [str(v)[:20].lower() for v in look["vibe"][:3]]
+    return info, colors, style
+
+
 def get_colors(image_props):
     """Top 3 dominant colours, preferring the foreground (the garment)."""
     source = image_props.get("Foreground", {}).get("DominantColors") \
@@ -160,6 +276,8 @@ def lambda_handler(event, context):
         label_names = [l["Name"] for l in labels]
         info = classify(label_confidences(labels))
         colors = get_colors(resp.get("ImageProperties", {}))
+        guess = f"{info['category']}, colours {[c['name'] for c in colors]}"
+        info, colors, style = merge_look(info, colors, ai_look(bucket, key, guess))
 
         item = {
             "userId": user_id,
@@ -167,6 +285,8 @@ def lambda_handler(event, context):
             "s3Key": key,
             **info,
             "colors": colors,
+            **style,
+            "aiLook": bool(style),
             "labels": label_names[:10],
             "createdAt": datetime.now(timezone.utc).isoformat(),
         }

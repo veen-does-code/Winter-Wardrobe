@@ -91,3 +91,21 @@ Input (test event or API query string): `userId` (required), `city`, `occasion`
    the warmth or it feels below 5 °C.
 6. **Top 3:** picked so they don't repeat the same main pieces, each with a short
    explanation.
+
+## AI layer (Google Gemini, optional)
+
+Both `tagItem` and `getOutfits` use Gemini when the Lambda has a
+`GEMINI_API_KEY` environment variable (free key from aistudio.google.com).
+Without it, everything still works on Rekognition and the rules.
+
+| Lambda | Gemini does | Settings |
+|---|---|---|
+| `tagItem` | Looks at the photo: real colour names and hex, pattern, material, fit, vibe tags; category if Rekognition didn't recognise it | `GEMINI_API_KEY`, optional `GEMINI_MODEL`; timeout 30 s |
+| `getOutfits` | Reads the plan sentence; writes a title, "wear it" and colour note per outfit; picks up to 3 specific pieces to buy | `GEMINI_API_KEY`, optional `GEMINI_MODEL`; timeout **30 s** |
+
+The rules still choose which outfits are valid (warmth, layers, occasion,
+style clashes). Gemini only reads, names and explains. Every Gemini call has a
+9 s timeout and falls back to the rule-based result on any error.
+
+Shopping links are store searches (Amazon.in sorted by average customer
+review, and Myntra) for the suggested piece, not specific product pages.
