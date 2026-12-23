@@ -1038,43 +1038,55 @@ select {
   box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.55);
 }
 
-.card__remove {
+.card__tools {
   position: absolute;
   top: 10px;
   right: 10px;
+  display: flex;
+  gap: 6px;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+.card__tool {
   width: 32px;
   height: 32px;
   display: grid;
   place-items: center;
   border: 0;
   border-radius: 50%;
-  background: rgba(5, 7, 12, 0.7);
+  background: rgba(5, 7, 12, 0.72);
   color: var(--text);
   cursor: pointer;
-  opacity: 0;
-  transition: opacity 0.2s, background 0.2s;
+  transition: background 0.2s, color 0.2s;
 }
 
-.card__remove svg {
+.card__tool svg {
   width: 14px;
   height: 14px;
+  fill: none;
   stroke: currentColor;
-  stroke-width: 1.8;
+  stroke-width: 1.6;
   stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
-.card:hover .card__remove,
-.card__remove:focus-visible {
+.card:hover .card__tools,
+.card:focus-within .card__tools {
   opacity: 1;
 }
 
-.card__remove:hover {
-  background: var(--ember);
+.card__tool:hover {
+  background: var(--ice);
   color: var(--void);
 }
 
+.card__tool--remove:hover {
+  background: var(--ember);
+}
+
 @media (hover: none) {
-  .card__remove {
+  .card__tools {
     opacity: 1;
   }
 }
@@ -1452,5 +1464,279 @@ select {
   .mix__stage {
     position: static;
     order: -1;
+  }
+}
+
+/* Review: pieces found in a photo ---------------------------------------- */
+
+.review {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(260px, 1fr);
+  gap: 1.5rem;
+  margin-top: 1rem;
+  padding: 1.25rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 22px;
+  background: var(--panel);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.review__photo {
+  position: relative;
+  align-self: start;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #e9edf2;
+}
+
+.review__photo img {
+  display: block;
+  width: 100%;
+  max-height: 70vh;
+  object-fit: contain;
+}
+
+.review__box {
+  position: absolute;
+  padding: 0;
+  border: 2px solid var(--ice);
+  border-radius: 8px;
+  background: rgba(207, 227, 245, 0.12);
+  box-shadow: 0 0 0 9999px rgba(5, 7, 12, 0);
+  cursor: pointer;
+  transition: background 0.2s, border-color 0.2s, opacity 0.2s;
+}
+
+.review__box[aria-pressed="false"] {
+  border-style: dashed;
+  border-color: rgba(5, 7, 12, 0.5);
+  background: rgba(5, 7, 12, 0.35);
+}
+
+.review__box .review__num {
+  position: absolute;
+  top: -2px;
+  left: -2px;
+}
+
+.review__num {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.5rem;
+  height: 1.5rem;
+  padding: 0 0.35rem;
+  border-radius: 8px;
+  background: var(--ice);
+  color: var(--void);
+  font-weight: 700;
+  font-size: 0.8rem;
+}
+
+/* a band of light sweeps the photo while the detector works */
+.review__scan {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, transparent 0%, rgba(207, 227, 245, 0.35) 48%, rgba(207, 227, 245, 0.6) 50%, transparent 52%);
+  background-size: 100% 220%;
+  animation: scan 1.6s ease-in-out infinite;
+}
+
+@keyframes scan {
+  from { background-position: 0 100%; }
+  to { background-position: 0 -20%; }
+}
+
+.review__side {
+  display: grid;
+  align-content: start;
+  gap: 0.9rem;
+}
+
+.review__title {
+  margin: 0;
+  font: 400 1.5rem/1.2 var(--display);
+}
+
+.review__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.2rem;
+}
+
+.review__list .check {
+  height: auto;
+  min-height: 2.2rem;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.review__bg {
+  height: auto;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--line);
+  cursor: pointer;
+}
+
+.review__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.review__more {
+  margin: 0.6rem 0 0;
+}
+
+/* Edit dialog ---------------------------------------------------------- */
+
+.edit {
+  width: min(640px, calc(100vw - 2rem));
+  max-height: calc(100vh - 2rem);
+  padding: 1.5rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 22px;
+  background: #0b1019;
+  color: var(--text);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6);
+}
+
+.edit::backdrop {
+  background: rgba(2, 3, 6, 0.7);
+  backdrop-filter: blur(4px);
+}
+
+.edit__head {
+  display: grid;
+  grid-template-columns: 84px 1fr;
+  gap: 1rem;
+  align-items: center;
+  margin-bottom: 1.25rem;
+}
+
+.edit__head .muted {
+  margin: 0.25rem 0 0;
+}
+
+.edit__photo {
+  position: relative;
+  aspect-ratio: 1;
+  border-radius: 14px;
+  overflow: hidden;
+  background: radial-gradient(120% 90% at 50% 30%, #ffffff, #e6eaef);
+}
+
+.edit__photo .garment {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  padding: 6px;
+  mix-blend-mode: multiply;
+}
+
+.edit__title {
+  margin: 0;
+  font: 400 1.5rem/1.2 var(--display);
+}
+
+.edit__grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem 1.1rem;
+}
+
+.edit__grid .field {
+  min-width: 0;
+}
+
+.edit .field > label {
+  font-size: 0.8rem;
+  color: var(--faint);
+}
+
+.edit .field input[type="text"] {
+  height: 2.5rem;
+  width: 100%;
+  padding: 0 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(12, 17, 27, 0.7);
+  color: var(--text);
+  font: inherit;
+}
+
+.edit__colour {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.edit__colour input[type="color"] {
+  flex: none;
+  width: 2.5rem;
+  height: 2.5rem;
+  padding: 0.2rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(12, 17, 27, 0.7);
+  cursor: pointer;
+}
+
+.edit__warmth,
+.edit__vibe {
+  grid-column: 1 / -1;
+}
+
+.seg__opt {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  padding: 0.42rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.9rem;
+  color: var(--soft);
+  cursor: pointer;
+}
+
+.seg__opt input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.seg__opt.is-on {
+  background: linear-gradient(90deg, var(--ice), var(--ember));
+  color: var(--void);
+  font-weight: 700;
+}
+
+.seg__opt:focus-within {
+  outline: 2px solid var(--ember);
+  outline-offset: 2px;
+}
+
+.edit__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 1.5rem;
+}
+
+@media (max-width: 720px) {
+  .review {
+    grid-template-columns: 1fr;
+  }
+  .edit__grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .review__scan {
+    animation: none;
+    background: rgba(207, 227, 245, 0.12);
   }
 }

@@ -1,11 +1,13 @@
 # API setup
 
-The web app talks to one **API Gateway HTTP API** with four routes:
+The web app talks to one **API Gateway HTTP API** with six routes:
 
 | Route | Lambda | What it does |
 |---|---|---|
 | `POST /upload-url` | `wardrobeApi` | Returns a presigned S3 PUT URL for `uploads/<userId>/<random>.jpg` |
 | `GET /items` | `wardrobeApi` | Lists the user's items, each with a temporary `imageUrl` |
+| `POST /detect` | `wardrobeApi` | Finds each clothing piece in a photo (Gemini boxes) |
+| `PATCH /items/{itemId}` | `wardrobeApi` | Saves the user's corrections to an item |
 | `DELETE /items/{itemId}` | `wardrobeApi` | Deletes the item and its photo |
 | `GET /outfits` | `getOutfits` | Top 3 outfits for the weather and occasion |
 
@@ -32,12 +34,14 @@ paste `backend/wardrobe_api/s3-cors.json` → Save.
 3. **Routes:**
    - `POST /upload-url` → wardrobeApi
    - `GET /items` → wardrobeApi
+   - `POST /detect` → wardrobeApi
+   - `PATCH /items/{itemId}` → wardrobeApi
    - `DELETE /items/{itemId}` → wardrobeApi
    - `GET /outfits` → getOutfits
 4. **Stage:** `$default` with auto-deploy on.
 5. Create, then open **CORS** in the left menu → Configure:
    - Access-Control-Allow-Origin: `*`
-   - Access-Control-Allow-Methods: `GET, POST, DELETE, OPTIONS`
+   - Access-Control-Allow-Methods: `GET, POST, PATCH, DELETE, OPTIONS`
    - Access-Control-Allow-Headers: `content-type`
    - Save.
 6. Copy the **Invoke URL** (looks like `https://abc123.execute-api.ap-southeast-2.amazonaws.com`).
@@ -46,3 +50,11 @@ paste `backend/wardrobe_api/s3-cors.json` → Save.
 
 Open `<invoke URL>/items?userId=test`: you should see the test wardrobe as JSON.
 Open `<invoke URL>/outfits?userId=test&city=Delhi&occasion=casual`: three outfits.
+
+## wardrobeApi settings for /detect
+
+- Environment variables: `GEMINI_API_KEY`, `GEMINI_MODEL` (e.g. `gemini-3.5-flash-lite`), `GEMINI_TIMEOUT` = `20`.
+  Without a key, `/detect` returns no pieces and the site adds each photo as one item.
+- Configuration → General → **Timeout: 30 seconds** (the detector can take 5–15 s;
+  API Gateway's own limit is 30 s).
+- IAM: `dynamodb:UpdateItem` is needed for editing (see `docs/iam/wardrobeApi-policy.json`).

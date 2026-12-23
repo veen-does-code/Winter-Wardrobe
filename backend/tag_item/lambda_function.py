@@ -188,22 +188,25 @@ Reply with JSON only:
  "vibe": up to 3 short tags (e.g. "streetwear", "minimal", "old money", "athleisure", "ethnic", "y2k"),
  "warmth": 1-5,
  "formality": "casual" | "smart" | "formal" | "ethnic"}}
-Ignore the background, the hanger and any person; describe only the garment.
+Ignore the background (it may be transparent or plain), the hanger and any person; describe only the garment.
 Rekognition's guess was: {guess}."""
 
 
-def ai_look(bucket, key, guess):
-    """Gemini's read of the photo, or None."""
-    if not GEMINI_KEY:
-        return None
+def read_photo(bucket, key):
+    """The photo's bytes, type, and the detector's hint saved with it
+    (S3 metadata 'hint', e.g. "blazer: red wool blazer"), if any."""
     try:
         obj = s3.get_object(Bucket=bucket, Key=key)
-        img = obj["Body"].read()
-        mime = obj.get("ContentType") or "image/jpeg"
+        return obj["Body"].read(), obj.get("ContentType") or "image/jpeg", \
+            urllib.parse.unquote(obj.get("Metadata", {}).get("hint", ""))[:80]
     except Exception as e:
-        print(f"could not read photo for AI: {e}")
-        return None
-    if len(img) > 6_000_000:
+        print(f"could not read photo: {e}")
+        return None, None, ""
+
+
+def ai_look(img, mime, guess):
+    """Gemini's read of the photo, or None."""
+    if not GEMINI_KEY or not img or len(img) > 6_000_000:
         return None
     look = gemini_json(LOOK_PROMPT.format(cats=CATEGORIES, layers=LAYERS, guess=guess),
                        image_bytes=img, mime=mime, temperature=0.2)
@@ -214,12 +217,14 @@ def _hex_ok(h):
     return isinstance(h, str) and len(h) == 7 and h.startswith("#")
 
 
-def merge_look(info, colors, look):
+def merge_look(info, colors, look, hint_category=""):
     """Prefer Gemini's colours and style details; keep Rekognition's category
-    unless Rekognition didn't recognise the item."""
+    unless Rekognition didn't recognise the item, or Gemini agrees with the
+    detector that found the piece in a bigger photo."""
     if not look:
         return info, colors, {}
-    if info["category"] == "unknown" and look.get("category") in CATEGORIES \
+    agreed = hint_category and look.get("category") == hint_category
+    if (info["category"] == "unknown" or agreed) and look.get("category") in CATEGORIES \
             and look.get("layer") in LAYERS:
         info = {**info, "category": look["category"], "layer": look["layer"],
                 "matchedLabel": "gemini"}
@@ -277,8 +282,12 @@ def lambda_handler(event, context):
         label_names = [l["Name"] for l in labels]
         info = classify(label_confidences(labels))
         colors = get_colors(resp.get("ImageProperties", {}))
+        img, mime, hint = read_photo(bucket, key)
+        hint_category = hint.split(":", 1)[0].strip() if ":" in hint else ""
         guess = f"{info['category']}, colours {[c['name'] for c in colors]}"
-        info, colors, style = merge_look(info, colors, ai_look(bucket, key, guess))
+        if hint:
+            guess += f". The detector that cut this piece out of a bigger photo called it: {hint}"
+        info, colors, style = merge_look(info, colors, ai_look(img, mime, guess), hint_category)
 
         item = {
             "userId": user_id,

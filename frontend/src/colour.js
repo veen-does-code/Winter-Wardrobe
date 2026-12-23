@@ -56,7 +56,7 @@ function neutralise(c, name) {
 // we actually draw.
 export function colourName(item) {
   const given = item?.colors?.[0]?.name;
-  if (item?.aiLook && given) return given;
+  if ((item?.aiLook || item?.edited) && given) return given;
   const [r, g, b] = rgb(displayColour(item));
   const max = Math.max(r, g, b), min = Math.min(r, g, b);
   const light = (max + min) / 2 / 255;
