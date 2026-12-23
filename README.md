@@ -93,6 +93,14 @@ See [docs/aws-setup.md](docs/aws-setup.md) and [docs/api-setup.md](docs/api-setu
 ## AI tools used
 
 Claude (Anthropic) was used for planning, AWS setup guidance and code drafting. Google Gemini powers the in-app AI stylist.
+
+## Third-party work
+
+- Background removal runs in the browser with **U²-Net-p** (Qin et al., Apache-2.0), the
+  small model from the [rembg](https://github.com/danielgatis/rembg) project, on
+  **ONNX Runtime Web** (MIT). The model file is `frontend/public/models/u2netp.onnx`.
+- Weather from [Open-Meteo](https://open-meteo.com/). Fonts: Bricolage Grotesque and
+  Atkinson Hyperlegible (SIL Open Font License).
 All code was reviewed, deployed and tested by the author.
 
 ## License

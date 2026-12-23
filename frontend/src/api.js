@@ -36,23 +36,63 @@ export async function deleteItem(itemId) {
 
 // Uploads a photo straight to S3, then waits for the tagging Lambda to
 // save the item. Returns the tagged item, or null if tagging is slow.
-export async function uploadPhoto(file, onStage = () => {}) {
+// Asks the API to find each clothing piece in a photo. Returns
+// [{label, category, box: {x, y, w, h}}] as fractions of the photo,
+// or [] (add the whole photo as one item).
+export async function detectPieces(blob) {
+  if (usingSampleData) return [];
+  const image = await new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result).split(",")[1]);
+    r.onerror = reject;
+    r.readAsDataURL(blob);
+  });
+  const body = await call("/detect", {}, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ image, contentType: blob.type }),
+  });
+  return body.pieces || [];
+}
+
+// Saves the user's corrections to an item and returns the updated item.
+export async function updateItem(itemId, changes) {
+  if (usingSampleData) {
+    sample = sample.map((i) => {
+      if (i.itemId !== itemId) return i;
+      const next = { ...i, ...changes, edited: true };
+      if (changes.colour) next.colors = [{ ...changes.colour, percent: 100 }];
+      delete next.colour;
+      return next;
+    });
+    return sample.find((i) => i.itemId === itemId);
+  }
+  const body = await call(`/items/${encodeURIComponent(itemId)}`, {}, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(changes),
+  });
+  return body.item;
+}
+
+export async function uploadPhoto(file, onStage = () => {}, hint = "") {
   if (usingSampleData) {
     throw new Error("Uploading needs the API. Set VITE_API_URL to your API Gateway URL.");
   }
   onStage("Uploading");
-  const { uploadUrl, itemId, contentType } = await call(
+  const { uploadUrl, itemId, contentType, headers } = await call(
     "/upload-url",
     {},
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ contentType: file.type }),
+      body: JSON.stringify({ contentType: file.type, hint }),
     }
   );
   const put = await fetch(uploadUrl, {
     method: "PUT",
-    headers: { "Content-Type": contentType },
+    // the API says which headers the signed URL expects (type, and the hint)
+    headers: headers || { "Content-Type": contentType },
     body: file,
   });
   if (!put.ok) throw new Error(`Upload to S3 failed (${put.status})`);

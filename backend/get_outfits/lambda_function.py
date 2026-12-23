@@ -250,7 +250,7 @@ def colour_name(i):
     """Rekognition calls most things 'grey'. Gemini-tagged items keep their
     name; for the rest, name the blended shade (same rules as the site)."""
     cols = [c for c in (i.get("colors") or []) if c.get("hex")]
-    if i.get("aiLook") and cols:
+    if (i.get("aiLook") or i.get("edited")) and cols:
         return cols[0].get("name", "")
     if not cols:
         return ""

@@ -31,3 +31,16 @@ export const UNDERTONES = [
   ["cool", "Cool"],
   ["neutral", "Neutral"],
 ];
+
+// Every category the tagger knows, by layer (same catalogue as the backend).
+export const CATALOGUE = {
+  outer: ["blazer", "coat", "jacket", "shawl", "suit"],
+  mid: ["cardigan", "fleece", "hoodie", "sweater", "sweatshirt", "vest"],
+  base: ["dress", "kurta", "saree", "shirt", "tshirt"],
+  bottom: ["jeans", "shorts", "skirt", "trousers"],
+  footwear: ["boots", "shoes", "sneakers"],
+  accessory: ["beanie", "cap", "gloves", "hat", "scarf"],
+};
+export const PATTERNS = ["solid", "striped", "checked", "printed", "graphic", "textured"];
+export const FITS = ["slim", "regular", "relaxed", "oversized"];
+export const FORMALITIES = ["casual", "smart", "formal", "ethnic"];
