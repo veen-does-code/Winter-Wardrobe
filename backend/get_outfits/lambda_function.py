@@ -12,8 +12,11 @@ How it works ("the hard part"):
      and undertone.
   3. The top 3 are picked so they don't repeat the same main pieces.
 
+Whose wardrobe: the signed-in user (from the Cognito token checked by API
+Gateway), or the public demo wardrobe for GET /demo/outfits. A Lambda test
+event can set userId directly.
+
 Input (Lambda test event, or API Gateway query string):
-  userId      required
   city        e.g. "Delhi" (default "Delhi")
   occasion    casual | college | office | wedding | night out | trek
   undertone   warm | cool | neutral (optional)
@@ -21,6 +24,7 @@ Input (Lambda test event, or API Gateway query string):
 
 Environment variables:
   TABLE_NAME      DynamoDB table name (default: WardrobeItems)
+  DEMO_USER_ID    whose wardrobe is the public demo (default: test)
   GEMINI_API_KEY  optional; turns on the AI stylist (plan reading, styling
                   notes, specific pieces to buy). Rules still pick the outfits.
   GEMINI_MODEL    optional, default gemini-3.6-flash
@@ -806,11 +810,39 @@ def _response(code, body):
     }
 
 
+DEMO_USER_ID = os.environ.get("DEMO_USER_ID", "test")
+
+
+def _who(event):
+    """(user id, is_demo) for a request, or (None, False) if it needs sign-in.
+
+    Signed-in requests carry a Cognito token that API Gateway's JWT authorizer
+    has already checked; the user is the token's `sub`. A userId in the URL is
+    never trusted. Everyone else can only read the demo wardrobe."""
+    route = event.get("routeKey", "")
+    ctx = event.get("requestContext") or {}
+    claims = ((ctx.get("authorizer") or {}).get("jwt") or {}).get("claims") or {}
+    if route.startswith("GET /demo/"):
+        return DEMO_USER_ID, True
+    if claims.get("sub"):
+        return claims["sub"], False
+    has_token = any(k.lower() == "authorization" for k in (event.get("headers") or {}))
+    if route.startswith("GET ") and not has_token:
+        return DEMO_USER_ID, True
+    if has_token:
+        print(f"{route}: token sent but no claims. Is the JWT authorizer attached to this route?")
+    return None, False
+
+
 def lambda_handler(event, context):
-    p = _params(event or {})
-    user_id = p.get("userId")
-    if not user_id:
-        return _response(400, {"error": "userId is required"})
+    event = event or {}
+    p = _params(event)
+    if "routeKey" in event:  # came through API Gateway
+        user_id, _ = _who(event)
+        if not user_id:
+            return _response(401, {"error": "Sign in to do that"})
+    else:                    # a test event in the Lambda console
+        user_id = event.get("userId") or DEMO_USER_ID
     city = p.get("city") or DEFAULT_CITY
     occasion = (p.get("occasion") or "casual").lower()
     undertone = (p.get("undertone") or "").lower()

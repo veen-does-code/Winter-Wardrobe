@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { deleteItem, detectPieces, listItems, updateItem, uploadPhoto, usingSampleData } from "../api.js";
+import { copyDemo, deleteItem, detectPieces, listItems, updateItem, uploadPhoto, usingSampleData } from "../api.js";
 import {
   CATALOGUE, FITS, FORMALITIES, LAYER_NAMES, LAYER_ORDER, PATTERNS, categoryName,
 } from "../labels.js";
@@ -267,7 +267,7 @@ function Uploader({ onUploaded }) {
   );
 }
 
-function Card({ item, onRemove, onEdit }) {
+function Card({ item, onRemove, onEdit, readOnly }) {
   const details = [
     item.pattern && item.pattern !== "solid" ? item.pattern : null,
     item.material, item.fit, item.formality,
@@ -281,6 +281,7 @@ function Card({ item, onRemove, onEdit }) {
           <span className="swatch" style={{ background: displayColour(item) }} />
           {colourName(item)}
         </span>
+        {!readOnly && (
         <div className="card__tools">
           <button type="button" className="card__tool" onClick={() => onEdit(item)}
             aria-label={`Edit ${name}`} title="Edit details">
@@ -291,6 +292,7 @@ function Card({ item, onRemove, onEdit }) {
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg>
           </button>
         </div>
+        )}
       </div>
       <div className="card__body">
         <div className="card__head">
@@ -427,7 +429,33 @@ function EditDialog({ item, onClose, onSaved }) {
   );
 }
 
-export default function WardrobeView() {
+function EmptyWardrobe({ onCopied }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function copy() {
+    setBusy(true);
+    setError("");
+    try {
+      await copyDemo();
+      await onCopied();
+    } catch (e) {
+      setError(`Couldn't copy the demo clothes: ${e.message}`);
+      setBusy(false);
+    }
+  }
+  return (
+    <section className="empty">
+      <h2 className="empty__title">Nothing here yet</h2>
+      <p>Add a few photos above: a top, a bottom, shoes and something warm. Or start with the demo clothes and swap in your own later.</p>
+      <button type="button" className="button button--ghost" onClick={copy} disabled={busy}>
+        {busy ? "Copying…" : "Copy the demo clothes"}
+      </button>
+      {error && <p className="notice notice--error">{error}</p>}
+    </section>
+  );
+}
+
+export default function WardrobeView({ demo = false }) {
   const [items, setItems] = useState(null);
   const [error, setError] = useState("");
 
@@ -464,7 +492,7 @@ export default function WardrobeView() {
     <div className="wardrobe">
       <header className="closet">
         <div>
-          <h1 className="closet__title">Your wardrobe</h1>
+          <h1 className="closet__title">{demo ? "Demo wardrobe" : "Your wardrobe"}</h1>
           <p className="closet__count">
             {items === null ? "Loading…" : `${all.length} ${all.length === 1 ? "piece" : "pieces"}`}
           </p>
@@ -472,10 +500,10 @@ export default function WardrobeView() {
         <Palette items={all} />
       </header>
 
-      <Uploader onUploaded={load} />
+      {!demo && <Uploader onUploaded={load} />}
       {error && <p className="notice notice--error">{error}</p>}
       {items?.length === 0 && (
-        <p className="notice">Your wardrobe is empty. Add a few photos: a top, a bottom, shoes and something warm.</p>
+        demo ? <p className="notice">The demo wardrobe is empty right now.</p> : <EmptyWardrobe onCopied={load} />
       )}
 
       {groups.length > 1 && (
@@ -503,7 +531,7 @@ export default function WardrobeView() {
             {LAYER_NAMES[layer]} <span className="shelf__count">{xs.length}</span>
           </h2>
           <ul className="shelf__items">
-            {xs.map((item) => <Card key={item.itemId} item={item} onRemove={remove} onEdit={setEditing} />)}
+            {xs.map((item) => <Card key={item.itemId} item={item} onRemove={remove} onEdit={setEditing} readOnly={demo} />)}
           </ul>
         </section>
       ))}

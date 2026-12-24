@@ -1,14 +1,34 @@
 // Talks to the API Gateway HTTP API. With no VITE_API_URL set, it serves
 // sample data so the app can be built and demoed without AWS.
+import { accessToken, currentUser, endSession, storageKey } from "./auth.js";
 import { sampleItems, sampleOutfits } from "./sample.js";
 
 const API = (import.meta.env.VITE_API_URL || "").replace(/\/$/, "");
-export const USER_ID = import.meta.env.VITE_USER_ID || "demo";
 export const usingSampleData = !API;
 
+// Signed in: the user's own wardrobe, with their token. Otherwise: the public
+// demo routes, which can only be read.
 async function call(path, params = {}, options = {}) {
-  const qs = new URLSearchParams({ userId: USER_ID, ...params });
-  const res = await fetch(`${API}${path}?${qs}`, options);
+  const user = currentUser();
+  if (!user && options.method && options.method !== "GET") {
+    throw new Error("Sign in to change a wardrobe.");
+  }
+  const qs = new URLSearchParams(params).toString();
+  const url = `${API}${user ? "" : "/demo"}${path}${qs ? `?${qs}` : ""}`;
+  const send = async (force) => {
+    if (!user) return fetch(url, options);
+    const token = await accessToken({ force });
+    if (!token || currentUser() !== user) throw new Error("You were signed out. Sign in again.");
+    return fetch(url, { ...options, headers: { ...options.headers, Authorization: `Bearer ${token}` } });
+  };
+  let res = await send(false);
+  if (res.status === 401 && user) {
+    res = await send(true); // the token may have just run out
+    if (res.status === 401) {
+      endSession();
+      throw new Error("Your session ended. Sign in again.");
+    }
+  }
   let body = {};
   try {
     body = await res.json();
@@ -34,8 +54,11 @@ export async function deleteItem(itemId) {
   await call(`/items/${encodeURIComponent(itemId)}`, {}, { method: "DELETE" });
 }
 
-// Uploads a photo straight to S3, then waits for the tagging Lambda to
-// save the item. Returns the tagged item, or null if tagging is slow.
+// Fills a new account with an editable copy of the demo clothes.
+export async function copyDemo() {
+  return (await call("/copy-demo", {}, { method: "POST" })).copied;
+}
+
 // Asks the API to find each clothing piece in a photo. Returns
 // [{label, category, box: {x, y, w, h}}] as fractions of the photo,
 // or [] (add the whole photo as one item).
@@ -75,6 +98,8 @@ export async function updateItem(itemId, changes) {
   return body.item;
 }
 
+// Uploads a photo straight to S3, then waits for the tagging Lambda to
+// save the item. Returns the tagged item, or null if tagging is slow.
 export async function uploadPhoto(file, onStage = () => {}, hint = "") {
   if (usingSampleData) {
     throw new Error("Uploading needs the API. Set VITE_API_URL to your API Gateway URL.");
@@ -113,7 +138,7 @@ const today = () => new Date().toLocaleDateString("en-CA");
 
 function wearLog() {
   try {
-    return JSON.parse(localStorage.getItem(WORN_KEY)) || {};
+    return JSON.parse(localStorage.getItem(storageKey(WORN_KEY))) || {};
   } catch {
     return {};
   }
@@ -124,7 +149,7 @@ export function markWorn(itemIds) {
   log[today()] = itemIds;
   const days = Object.keys(log).sort().slice(-14);
   try {
-    localStorage.setItem(WORN_KEY, JSON.stringify(Object.fromEntries(days.map((d) => [d, log[d]]))));
+    localStorage.setItem(storageKey(WORN_KEY), JSON.stringify(Object.fromEntries(days.map((d) => [d, log[d]]))));
   } catch {
     /* storage unavailable */
   }

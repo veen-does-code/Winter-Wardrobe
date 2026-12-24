@@ -13,12 +13,13 @@ const EXAMPLES = [
 import Figure, { BUILDS, DEFAULT_SHAPE, SKIN_TONES } from "./Figure.jsx";
 import Garment from "./Garment.jsx";
 import { displayColour } from "../colour.js";
+import { storageKey } from "../auth.js";
 
 const PREFS_KEY = "winter-wardrobe-prefs";
 
 function loadPrefs() {
   try {
-    return JSON.parse(localStorage.getItem(PREFS_KEY)) || {};
+    return JSON.parse(localStorage.getItem(storageKey(PREFS_KEY))) || {};
   } catch {
     return {};
   }
@@ -26,7 +27,7 @@ function loadPrefs() {
 
 function savePrefs(p) {
   try {
-    localStorage.setItem(PREFS_KEY, JSON.stringify(p));
+    localStorage.setItem(storageKey(PREFS_KEY), JSON.stringify(p));
   } catch {
     /* storage unavailable */
   }
@@ -328,7 +329,13 @@ export default function OutfitsView() {
         <p className="reply" aria-live="polite"><span className="reply__who">Stylist</span>{result.reply}</p>
       )}
 
-      {result?.message && <p className="notice">{result.message}</p>}
+      {result?.message && (
+        <p className="notice">
+          {result.itemCount === 0
+            ? <>Your wardrobe is empty, so there's nothing to style yet. Add some clothes in <a href="#wardrobe">My wardrobe</a>.</>
+            : result.message}
+        </p>
+      )}
 
       {result?.outfits?.length > 0 && (
         <DressingRoom result={result} photos={photos} shape={shape} onShape={changeShape} />

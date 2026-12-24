@@ -7,13 +7,16 @@ One Lambda behind an API Gateway HTTP API that serves the wardrobe:
   GET    /items             -> the user's items, each with a photo URL
   PATCH  /items/{itemId}    -> correct an item's details
   DELETE /items/{itemId}    -> delete an item and its photo
+  POST   /copy-demo         -> copy the demo clothes into the user's wardrobe
+  GET    /demo/items        -> the demo wardrobe (public, read-only)
 
-Every request carries ?userId=<id> (a fixed demo user for now; Cognito later).
+Everything except /demo/* needs a Cognito token (API Gateway JWT authorizer).
 GET /outfits goes to the separate getOutfits Lambda.
 
 Environment variables:
   TABLE_NAME   DynamoDB table (default: WardrobeItems)
   BUCKET_NAME  S3 bucket for photos (required)
+  DEMO_USER_ID whose wardrobe is the public demo (default: test)
   GEMINI_API_KEY, GEMINI_MODEL, GEMINI_TIMEOUT   for /detect (optional;
                without a key, /detect answers with no pieces and the site
                adds the whole photo as one item)
@@ -45,7 +48,6 @@ table = boto3.resource("dynamodb", region_name=REGION).Table(TABLE)
 
 URL_TTL_SECONDS = 3600
 ALLOWED_TYPES = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
-USER_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 ITEM_ID_RE = re.compile(r"^[A-Za-z0-9_.-]{1,80}$")
 
 GEMINI_KEY = os.environ.get("GEMINI_API_KEY", "")
@@ -98,9 +100,28 @@ def _body(event):
         return {}
 
 
-def _user_id(event):
-    uid = (event.get("queryStringParameters") or {}).get("userId", "")
-    return uid if USER_ID_RE.match(uid) else None
+DEMO_USER_ID = os.environ.get("DEMO_USER_ID", "test")
+
+
+def _who(event):
+    """(user id, is_demo) for a request, or (None, False) if it needs sign-in.
+
+    Signed-in requests carry a Cognito token that API Gateway's JWT authorizer
+    has already checked; the user is the token's `sub`. A userId in the URL is
+    never trusted. Everyone else can only read the demo wardrobe."""
+    route = event.get("routeKey", "")
+    ctx = event.get("requestContext") or {}
+    claims = ((ctx.get("authorizer") or {}).get("jwt") or {}).get("claims") or {}
+    if route.startswith("GET /demo/"):
+        return DEMO_USER_ID, True
+    if claims.get("sub"):
+        return claims["sub"], False
+    has_token = any(k.lower() == "authorization" for k in (event.get("headers") or {}))
+    if route.startswith("GET ") and not has_token:
+        return DEMO_USER_ID, True
+    if has_token:
+        print(f"{route}: token sent but no claims. Is the JWT authorizer attached to this route?")
+    return None, False
 
 
 def create_upload_url(user_id, body):
@@ -276,9 +297,31 @@ def delete_item(user_id, item_id):
     old = resp.get("Attributes")
     if not old:
         return _response(404, {"error": "item not found"})
-    if old.get("s3Key"):
+    # copied demo items share the demo's photo, so only delete the user's own
+    if str(old.get("s3Key", "")).startswith(f"uploads/{user_id}/"):
         s3.delete_object(Bucket=BUCKET, Key=old["s3Key"])
     return _response(200, {"deleted": item_id})
+
+
+def copy_demo(user_id):
+    """Give the user their own editable copy of the demo clothes. Only the
+    rows are copied; they keep pointing at the demo's photos. Safe to repeat:
+    items already copied (and maybe edited) are left alone."""
+    copied, kwargs = 0, {"KeyConditionExpression": Key("userId").eq(DEMO_USER_ID)}
+    while True:
+        resp = table.query(**kwargs)
+        for item in resp.get("Items", []):
+            if item.get("category", "unknown") == "unknown":
+                continue
+            try:
+                table.put_item(Item={**item, "userId": user_id, "fromDemo": True},
+                               ConditionExpression="attribute_not_exists(itemId)")
+                copied += 1
+            except table.meta.client.exceptions.ConditionalCheckFailedException:
+                pass
+        if "LastEvaluatedKey" not in resp:
+            return _response(200, {"copied": copied})
+        kwargs["ExclusiveStartKey"] = resp["LastEvaluatedKey"]
 
 
 def lambda_handler(event, context):
@@ -287,15 +330,20 @@ def lambda_handler(event, context):
         return _response(204, {})
     if not BUCKET:
         return _response(500, {"error": "BUCKET_NAME is not set"})
-    user_id = _user_id(event)
+    user_id, demo = _who(event)
     if not user_id:
-        return _response(400, {"error": "userId query parameter is required "
-                                        "(letters, numbers, - and _)"})
+        return _response(401, {"error": "Sign in to do that"})
+    if demo:
+        if route in ("GET /demo/items", "GET /items"):
+            return list_items(user_id)
+        return _response(404, {"error": f"no route for {route!r}"})
 
     if route == "POST /upload-url":
         return create_upload_url(user_id, _body(event))
     if route == "GET /items":
         return list_items(user_id)
+    if route == "POST /copy-demo":
+        return copy_demo(user_id)
     if route == "POST /detect":
         return detect_pieces(_body(event))
     if route == "PATCH /items/{itemId}":

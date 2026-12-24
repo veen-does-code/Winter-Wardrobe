@@ -1,6 +1,7 @@
 # API setup
 
-The web app talks to one **API Gateway HTTP API** with six routes:
+The web app talks to one **API Gateway HTTP API** with these routes. Sign-in and the demo routes are set up in
+[auth-setup.md](auth-setup.md):
 
 | Route | Lambda | What it does |
 |---|---|---|
@@ -11,7 +12,7 @@ The web app talks to one **API Gateway HTTP API** with six routes:
 | `DELETE /items/{itemId}` | `wardrobeApi` | Deletes the item and its photo |
 | `GET /outfits` | `getOutfits` | Top 3 outfits for the weather and occasion |
 
-Every call takes `?userId=demo` (a fixed demo user until sign-in is added).
+The wardrobe comes from the signed-in user's token. The `/demo/…` routes need no sign-in and only read the demo wardrobe.
 
 ## 1. `wardrobeApi` Lambda
 
@@ -42,14 +43,14 @@ paste `backend/wardrobe_api/s3-cors.json` → Save.
 5. Create, then open **CORS** in the left menu → Configure:
    - Access-Control-Allow-Origin: `*`
    - Access-Control-Allow-Methods: `GET, POST, PATCH, DELETE, OPTIONS`
-   - Access-Control-Allow-Headers: `content-type`
+   - Access-Control-Allow-Headers: `content-type, authorization`
    - Save.
 6. Copy the **Invoke URL** (looks like `https://abc123.execute-api.ap-southeast-2.amazonaws.com`).
 
 ## 4. Test in the browser
 
-Open `<invoke URL>/items?userId=test`: you should see the test wardrobe as JSON.
-Open `<invoke URL>/outfits?userId=test&city=Delhi&occasion=casual`: three outfits.
+Open `<invoke URL>/demo/items`: you should see the test wardrobe as JSON.
+Open `<invoke URL>/demo/outfits?city=Delhi&occasion=casual`: three outfits.
 
 ## wardrobeApi settings for /detect
 
