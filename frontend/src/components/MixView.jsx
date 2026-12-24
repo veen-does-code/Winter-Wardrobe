@@ -6,6 +6,7 @@ import { LAYER_NAMES, categoryName } from "../labels.js";
 import Figure, { DEFAULT_SHAPE } from "./Figure.jsx";
 import Garment from "./Garment.jsx";
 import { colourName } from "../colour.js";
+import { storageKey } from "../auth.js";
 
 const LEFT = ["outer", "mid", "base"];
 const RIGHT = ["bottom", "footwear", "accessory"];
@@ -16,7 +17,7 @@ const LEVEL = { casual: 0, smart: 1, ethnic: 1, formal: 2 };
 
 function shapeFromPrefs() {
   try {
-    const p = JSON.parse(localStorage.getItem("winter-wardrobe-prefs")) || {};
+    const p = JSON.parse(localStorage.getItem(storageKey("winter-wardrobe-prefs"))) || {};
     return { ...DEFAULT_SHAPE, ...(p.shape || {}) };
   } catch {
     return DEFAULT_SHAPE;
