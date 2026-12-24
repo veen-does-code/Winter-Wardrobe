@@ -12,7 +12,7 @@ The web app talks to one **API Gateway HTTP API** with these routes. Sign-in and
 | `DELETE /items/{itemId}` | `wardrobeApi` | Deletes the item and its photo |
 | `GET /outfits` | `getOutfits` | Top 3 outfits for the weather and occasion |
 
-Every call takes `?userId=demo` (a fixed demo user until sign-in is added).
+The wardrobe comes from the signed-in user's token. The `/demo/…` routes need no sign-in and only read the demo wardrobe.
 
 ## 1. `wardrobeApi` Lambda
 

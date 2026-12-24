@@ -70,7 +70,7 @@ Amazon Rekognition instead, which works on the Free plan. A support case is open
 
 ## Outfit engine (`getOutfits`)
 
-Input (test event or API query string): `userId` (required), `city`, `occasion`
+Input (test event or API query string): `city`, `occasion`
 (`casual`, `college`, `office`, `wedding`, `night out`, `trek`), `undertone`
 (`warm`, `cool`, `neutral`), and `tempC` to override the weather for demos.
 

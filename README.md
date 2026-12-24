@@ -51,7 +51,7 @@ Amazon API Gateway
 | Amazon DynamoDB | Wardrobe items and user profiles |
 | Amazon API Gateway | HTTP API for the frontend |
 | AWS Amplify Hosting | Hosts the web app |
-| Amazon Cognito | Sign-in (planned) |
+| Amazon Cognito | Sign-in, one private wardrobe per account |
 
 ## Status
 
