@@ -1,9 +1,25 @@
 # Winter Wardrobe
 
-Photograph the clothes you own once, and get warm, good-looking winter outfits
-for today's weather, your occasion and your style.
+Photograph the clothes you own once, then ask an AI stylist what to wear. You get
+warm, layered outfits for tonight's weather, shown on a figure shaped like you.
+
+**Live site:** https://winter-wardrobe.amplify.app. It opens on a demo wardrobe, no account needed.
 
 Built for **Winter Hacks** (WeMakeDevs × AWS).
+
+## What it does
+
+- **Smart wardrobe:** add a photo of one piece or several laid out together. Each piece is
+  found, cut out from its background, recognised, and tagged with its colour, pattern, fit
+  and vibe. You can correct anything it gets wrong.
+- **Ask your stylist:** type a plain request, like "friend's wedding, need to look formal"
+  or "three outfits with my blue jeans". You get up to three outfits with notes on how to
+  wear them.
+- **Dressing room:** each outfit is drawn on an illustrated figure with your build, height
+  and skin tone. Take layers off to see what's underneath.
+- **Mix and match:** build a look yourself, or press *Surprise me*. It warns you when pieces clash.
+- **Buy next:** what's missing for this plan and weather, with store searches sorted by rating.
+- **Accounts:** everyone gets a private wardrobe. Visitors can try the read-only demo.
 
 ## The problem
 
@@ -15,84 +31,99 @@ colour, and suit the occasion, with a short reason for each pick.
 
 ## The hard part
 
-Building outfits that satisfy hard constraints (enough warmth for tonight's
-temperature, layers that go over each other, colours that work together, right
-formality for the occasion) from an incomplete wardrobe, and explaining why.
-Rules filter the valid combinations first; ranking and explanations come after.
+Building outfits that satisfy hard constraints (enough warmth for tonight, layers that go
+over each other, colours that work together, the right formality) from an incomplete
+wardrobe, and explaining why.
+
+Rules and AI split the work. The rules engine on Lambda works out which outfits are valid,
+and the AI stylist can only choose from that list, so it can't suggest a T-shirt for a 2 °C
+evening. If the AI is unavailable, the engine's own top three are shown.
 
 ## Architecture
 
 ```
-Browser (React, Amplify Hosting)
-   │  upload photo
-   ▼
-Amazon S3  uploads/<userId>/<file>
-   │  object-created trigger
-   ▼
-AWS Lambda  tagItem ──► Amazon Rekognition (labels + dominant colours)
-   │
-   ▼
-Amazon DynamoDB  WardrobeItems
-   ▲
-   │  read wardrobe + profile
-AWS Lambda  getOutfits ──► weather API (Open-Meteo)
-   ▲
-   │  GET /outfits
-Amazon API Gateway
+Browser (React, on Amplify Hosting) ──── sign-in ────► Amazon Cognito
+   │                         │
+   │ photo (presigned URL)   │ requests, with a token when signed in
+   ▼                         ▼
+Amazon S3               Amazon API Gateway (JWT authorizer; /demo routes are public)
+   │                         │
+   │ object created          ├─► AWS Lambda  wardrobeApi ─► Gemini (finds pieces in a photo)
+   ▼                         │
+AWS Lambda  tagItem          └─► AWS Lambda  getOutfits ──► Open-Meteo (forecast)
+   ├─► Amazon Rekognition                       │      └──► Gemini (stylist)
+   ├─► Gemini                                   │
+   ▼                                            ▼
+Amazon DynamoDB  WardrobeItems  ◄───────────────┘
 ```
+
+`wardrobeApi` also reads and writes `WardrobeItems`. Background removal runs in the browser.
 
 ## AWS services
 
 | Service | Role |
 |---|---|
-| Amazon S3 | Stores clothing photos |
-| Amazon Rekognition | Detects the item type and dominant colours from each photo |
-| AWS Lambda | Tagging pipeline and outfit engine |
-| Amazon DynamoDB | Wardrobe items and user profiles |
-| Amazon API Gateway | HTTP API for the frontend |
-| AWS Amplify Hosting | Hosts the web app |
-| Amazon Cognito | Sign-in, one private wardrobe per account |
+| Amazon S3 | Stores clothing photos, uploaded straight from the browser |
+| Amazon Rekognition | Detects the type of garment and its dominant colours |
+| AWS Lambda | `tagItem`, `getOutfits` (outfit engine) and `wardrobeApi` |
+| Amazon DynamoDB | Stores each person's tagged clothes |
+| Amazon API Gateway | HTTP API, and checks sign-in tokens |
+| Amazon Cognito | Accounts: email sign-up, sign-in and password reset |
+| AWS Amplify Hosting | Builds and hosts the web app from `main` |
+
+Google Gemini and Open-Meteo are the two services outside AWS.
 
 ## Status
 
-- [x] Photo upload to S3 triggers automatic tagging (Rekognition → DynamoDB)
-- [x] Outfit engine with layering, warmth, colour and occasion rules
-- [x] Weather lookup by city (Open-Meteo)
-- [x] API Gateway endpoints (upload URL, items, outfits)
-- [x] Web app: upload, wardrobe by layer, outfits with warmth thermometer
-- [x] Dressing room: an illustrated figure in your body shape wears each outfit, layer by layer
-- [x] Buy next: what to add to your wardrobe for this weather and occasion
-- [ ] Demo video and writeup
+Working and live:
 
-Progress is tracked in [Issues](https://github.com/veen-does-code/Winter-Wardrobe/issues).
+- [x] Photo tagging with Rekognition and Gemini
+- [x] Several pieces from one photo, background removal and editable details
+- [x] Outfit engine: layering, warmth, colour and occasion rules with a live forecast
+- [x] AI stylist, Buy next, and Mix and match
+- [x] Accounts, with a public read-only demo
+
+Next:
+
+- [ ] Tighter IAM permissions ([#14](https://github.com/veen-does-code/Winter-Wardrobe/issues/14))
+- [ ] Body shape and wear log saved to the account ([#40](https://github.com/veen-does-code/Winter-Wardrobe/issues/40))
+- [ ] 3D closet with an avatar you can rotate ([#41](https://github.com/veen-does-code/Winter-Wardrobe/issues/41), [#42](https://github.com/veen-does-code/Winter-Wardrobe/issues/42), [#43](https://github.com/veen-does-code/Winter-Wardrobe/issues/43))
 
 ## Repository layout
 
 ```
 backend/
-  tag_item/          Lambda: S3 photo → Rekognition → DynamoDB
-  get_outfits/       Lambda: wardrobe + weather → top 3 outfits
-  wardrobe_api/      Lambda: upload URLs, list and delete items
+  tag_item/          Lambda: S3 photo → Rekognition + Gemini → DynamoDB
+  get_outfits/       Lambda: wardrobe + weather → three styled outfits
+  wardrobe_api/      Lambda: find pieces, upload URLs, list, edit, delete, copy the demo
 frontend/            React web app (see frontend/README.md)
 docs/
-  aws-setup.md       How every AWS resource is configured
+  aws-setup.md       S3, DynamoDB, Rekognition and the tagging and outfit Lambdas
+  api-setup.md       API Gateway routes, CORS and wardrobeApi
+  auth-setup.md      Cognito, the authorizer and the demo wardrobe
+  iam/               Policies for the Lambda roles
+  submission/        Hackathon writeup and video script
 ```
 
 ## Setup
 
-See [docs/aws-setup.md](docs/aws-setup.md) and [docs/api-setup.md](docs/api-setup.md).
+To look around without AWS, run the web app on its own; it falls back to sample clothes
+(see [frontend/README.md](frontend/README.md)). For the full app, follow these in order:
+
+1. [docs/aws-setup.md](docs/aws-setup.md)
+2. [docs/api-setup.md](docs/api-setup.md)
+3. [docs/auth-setup.md](docs/auth-setup.md)
 
 ## Branches
 
-| Branch | Purpose |
-|---|---|
-| `main` | Always working, demo-ready |
-| `feature/*` | One branch per feature or issue, merged into `main` by pull request |
-| `docs/*` | Writeup, README and submission material |
+`main` is what's live. Work happens on `features` and is merged into `main` by pull request.
 
 ## AI tools used
 
-Claude (Anthropic) was used for planning, AWS setup guidance and code drafting. Google Gemini powers the in-app AI stylist.
+- **Claude (Anthropic)** helped with planning, code, design, AWS setup guidance and docs.
+- **Google Gemini** runs inside the app: it finds and tags clothes, and it's the stylist.
+
+All code was reviewed, deployed and tested by the author.
 
 ## Third-party work
 
@@ -101,7 +132,7 @@ Claude (Anthropic) was used for planning, AWS setup guidance and code drafting. 
   **ONNX Runtime Web** (MIT). The model file is `frontend/public/models/u2netp.onnx`.
 - Weather from [Open-Meteo](https://open-meteo.com/). Fonts: Bricolage Grotesque and
   Atkinson Hyperlegible (SIL Open Font License).
-All code was reviewed, deployed and tested by the author.
+- Built with React, Vite and Three.js (MIT).
 
 ## License
 
