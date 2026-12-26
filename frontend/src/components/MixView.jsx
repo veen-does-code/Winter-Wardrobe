@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { listItems } from "../api.js";
 import { LAYER_NAMES, categoryName } from "../labels.js";
-import Figure, { DEFAULT_SHAPE } from "./Figure.jsx";
+import AvatarStage from "./AvatarStage.jsx";
+import { DEFAULT_SHAPE } from "./Figure.jsx";
 import Garment from "./Garment.jsx";
 import { colourName } from "../colour.js";
 import { storageKey } from "../auth.js";
@@ -129,7 +130,7 @@ export default function MixView() {
         <div className="mix__grid">
           <Rail layers={LEFT} byLayer={byLayer} look={look} onPick={toggle} />
           <div className="mix__stage">
-            <Figure items={picked} shape={shape} animateKey={`${deal}-${picked.map((i) => i.itemId).join()}`} />
+            <AvatarStage items={picked} shape={shape} animateKey={`${deal}-${picked.map((i) => i.itemId).join()}`} />
             <div className="mix__bar">
               <p className="mix__warmth"><span className="mix__num">{warmth}</span> warmth on top</p>
               <div className="mix__actions">

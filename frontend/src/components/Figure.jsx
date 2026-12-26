@@ -17,7 +17,7 @@ export const BUILDS = {
   curvy: { shoulders: 45, waist: 50, hips: 85 },
 };
 
-export const DEFAULT_SHAPE = { height: 170, ...BUILDS.regular, build: "regular", skin: 2 };
+export const DEFAULT_SHAPE = { height: 170, ...BUILDS.regular, build: "regular", body: "masculine", skin: 2 };
 
 const lerp = (a, b, t) => a + (b - a) * t;
 
