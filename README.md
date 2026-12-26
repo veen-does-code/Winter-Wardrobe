@@ -82,10 +82,10 @@ Working and live:
 - [x] Outfit engine: layering, warmth, colour and occasion rules with a live forecast
 - [x] AI stylist, Buy next, and Mix and match
 - [x] Accounts, with a public read-only demo
+- [x] Least-privilege IAM role for each Lambda
 
 Next:
 
-- [ ] Tighter IAM permissions ([#14](https://github.com/veen-does-code/Winter-Wardrobe/issues/14))
 - [ ] Body shape and wear log saved to the account ([#40](https://github.com/veen-does-code/Winter-Wardrobe/issues/40))
 - [ ] 3D closet with an avatar you can rotate ([#41](https://github.com/veen-does-code/Winter-Wardrobe/issues/41), [#42](https://github.com/veen-does-code/Winter-Wardrobe/issues/42), [#43](https://github.com/veen-does-code/Winter-Wardrobe/issues/43))
 
