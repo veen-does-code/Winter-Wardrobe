@@ -1,7 +1,7 @@
 """MakeHuman base human (CC0) -> a posed body for any shape setting."""
 import json, os
 import numpy as np
-D=os.environ["MH_DATA"]  # makehuman/data from a MakeHuman checkout
+D=os.environ["MH_DATA"]
 def load_obj():
     V=[];VT=[];F={};FT={};g=None
     for l in open(f"{D}/3dobjs/base.obj"):
@@ -74,9 +74,12 @@ SHAPE={ # one step of each slider, -1..1
  "shoulders":lambda s:[("measure/measure-shoulder-dist-incr" if s>0 else "measure/measure-shoulder-dist-decr",.9),("torso/torso-scale-horiz-incr" if s>0 else "torso/torso-scale-horiz-decr",.45),("torso/torso-vshape-incr" if s>0 else "torso/torso-vshape-decr",.35)],
  "waist":lambda s:[("measure/measure-waist-circ-incr" if s>0 else "measure/measure-waist-circ-decr",.75),("stomach/stomach-tone-decr" if s>0 else "stomach/stomach-tone-incr",.35)],
  "hips":lambda s:[("measure/measure-hips-circ-incr" if s>0 else "measure/measure-hips-circ-decr",.8),("hip/hip-scale-horiz-incr" if s>0 else "hip/hip-scale-horiz-decr",.35)]}
+def friendly():
+    """a relaxed, slightly smiling face"""
+    return .55*target("mouth/mouth-angles-up")+.25*target("mouth/mouth-scale-horiz-incr")+.2*target("eyebrows/eyebrows-trans-up")+sum(.1*target(f"eyes/{e}-eye-height2-incr")+.15*target(f"eyes/{e}-eye-scale-incr") for e in "lr")
 def rest(frame,shoulders=0,waist=0,hips=0):
     """frame 0 = masculine .. 1 = feminine; others -1..1"""
-    V=V0+(1-frame)*macro("male")+frame*macro("female")
+    V=V0+friendly()+(1-frame)*macro("male")+frame*macro("female")
     for k,s in(("shoulders",shoulders),("waist",waist),("hips",hips)):
         if s:
             for t,a in SHAPE[k](s): V=V+abs(s)*a*target(t)
