@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { displayColour } from "./colour.js";
 
-const BASE = `${import.meta.env.BASE_URL}avatar-v2/`;
+const BASE = `${import.meta.env.BASE_URL}avatar-v3/`;
 const cache = new Map();
 let manifest;
 
@@ -380,6 +380,12 @@ export class Avatar {
       if (!look.base) names.push(["base", "under-top"]);
       if (!look.bottom && !dress) names.push(["bottom", "under-bottom"]);
       for (const l of LAYERS) if (look[l]) names.push([l, look[l]]);
+      // a hood lies over the collar of whatever goes on top; a zipped fleece or a
+      // scarf over a coat covers it completely
+      if (look.mid === "hoodie" && !(look.outer && (look.outer === "fleece" || look.accessory === "scarf"))) {
+        names.push(["hood", look.outer ? "hood-over" : "hood"]);
+        wear.hood = wear.mid;
+      }
       const worn = names.map(([, n]) => n);
       const parts = await Promise.all(names.map(([, n]) => part(n)));
       if (run !== this.run || this.dead) return;

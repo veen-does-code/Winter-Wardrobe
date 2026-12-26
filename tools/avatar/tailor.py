@@ -56,7 +56,12 @@ class Cloth:
         s.do(f); return s.ref()
     def push(s,amt):
         """move out along the normal by amt (number or per-vertex)"""
-        T=s.T; s.do(lambda X,B:X+vnormal(X,T)*np.reshape(amt,(-1,1))); return s.ref()
+        T=s.T; bt=np.bincount(T.ravel(),np.repeat(s.slot==3,3),len(s.X))>0
+        def f(X,B):
+            N=vnormal(X,T)
+            if bt.any() and s.X[:,1].max()>1: P,Q=samples(None,B); N[bt]=Q[cKDTree(P).query(X[bt],k=6)[1]].mean(1)          # buttons move, they don't swell
+            return X+N*np.reshape(amt,(-1,1))
+        s.do(f); return s.ref()
     def edge(s,score):
         """distance from every point to the opening that scores highest"""
         l=max(loops(s.T),key=lambda l:score(s.X[l].mean(0))+len(l)*1e-6); return cKDTree(s.X[l]).query(s.X)[0]
@@ -88,9 +93,9 @@ class Cloth:
                     X=X+d
             return X
         return s.do(f)
-    def unline(s,below=.955):
+    def unline(s,below=.955,torso=None):
         """drop hem and cuff linings: faces that look at the body"""
-        P,N=samples(None,RB); c=s.X[s.T]; n=np.cross(c[:,1]-c[:,0],c[:,2]-c[:,0]); n/=np.maximum(np.linalg.norm(n,axis=1,keepdims=True),1e-12); m=c.mean(1); i=cKDTree(P).query(m,k=3)[1]; bad=((n*N[i].mean(1)).sum(1)<-.25)&(m[:,1]<below)&(s.slot==0)
+        P,N=samples(None,RB); c=s.X[s.T]; n=np.cross(c[:,1]-c[:,0],c[:,2]-c[:,0]); n/=np.maximum(np.linalg.norm(n,axis=1,keepdims=True),1e-12); m=c.mean(1); i=cKDTree(P).query(m,k=3)[1]; bad=((n*N[i].mean(1)).sum(1)<-.25)&((m[:,1]<below)|((m[:,1]<(torso or 0))&(s.a.w[s.T].mean(1)<.3)))&(s.slot==0)
         k=~bad; u,v=np.unique(s.T[k],return_inverse=True); s.T=v.reshape(-1,3); s.UT=s.UT[k]; s.slot=s.slot[k]; s.src_isl=s.src_isl[k]; s.do(lambda X,B:X[u]); return s.ref()
     def crew(s):
         """keep a round neckline resting at the collarbones, whatever the body"""
@@ -109,16 +114,70 @@ class Cloth:
         p.at=at; p.X=at(RB); N=vnormal(p.X,p.T)
         if (N*p.X*[1,0,1]).sum()<0: p.T=p.T[:,::-1]; p.UT=p.T
         p.slot=np.full(len(p.T),6); s.extra=getattr(s,"extra",[])+[p]; return s
-    def weld(s,tol=.0015):
+    def weld(s,tol=.0015,where=None):
         """sew panels together where their edges meet"""
         i=np.arange(len(s.X)); 
-        for a,b_ in sorted(cKDTree(s.X).query_pairs(tol)): i[max(a,b_)]=min(i[a],i[b_])
+        B_=np.zeros(len(s.X),bool); B_[np.concatenate([np.array(l) for l in loops(s.T)])]=True; B_&=True if where is None else where; J=np.where(B_)[0]
+        for a,b_ in (sorted(cKDTree(s.X[J]).query_pairs(tol)) if len(J) else []): i[J[max(a,b_)]]=min(i[J[a]],i[J[b_]])
         for _ in range(5): i=i[i]
-        e=set(np.unique(np.concatenate([np.array(l) for l in loops(s.T)])).tolist()); i=np.array([j if (k in e and j in e) else k for k,j in enumerate(i)]); s.T=i[s.T]; k=(s.T[:,0]!=s.T[:,1])&(s.T[:,1]!=s.T[:,2])&(s.T[:,0]!=s.T[:,2]); s.T,s.UT,s.slot=s.T[k],s.UT[k],s.slot[k]
+        e=set(i_ for i_ in np.unique(np.concatenate([np.array(l) for l in loops(s.T)])).tolist() if where is None or where[i_]); i=np.array([j if (k in e and j in e) else k for k,j in enumerate(i)]); s.T=i[s.T]; k=(s.T[:,0]!=s.T[:,1])&(s.T[:,1]!=s.T[:,2])&(s.T[:,0]!=s.T[:,2]); s.T,s.UT,s.slot=s.T[k],s.UT[k],s.slot[k]
         u,v=np.unique(s.T,return_inverse=True); s.T=v.reshape(-1,3); s.do(lambda X,B:X[u]); return s.ref()
     def close_vent(s):
         """bring the two sides of a back vent together"""
         a=s.a; w=np.exp(-(a.x/.022)**2)*(a.z<-.08)*(a.y<1.06)*(a.w<.1); return s.do(lambda X,B:X*np.stack([1-w,1+0*w,1+0*w],1))
+    def fall(s,keep=1.,top=1.30,amount=1.,axis=1.2,fill=0.):
+        """hang from the chest instead of following the waist in and the hips out"""
+        a=s.a; arm=1-smooth(a.w,.08,.35)
+        def f(X,B):
+            sc=B.P[:13380,1].max()/REF[:13380,1].max(); c=torso_axis(B.P)[1](axis*sc); ys=np.arange(.7,1.5,.02); R0=G.hull_grid(X[a.w<.12],lambda y:0.,lambda y:c,ys); R=straight(R0,ys,top*sc,keep)
+            r=np.hypot(X[:,0],X[:,2]-c); th=np.arctan2(X[:,0],X[:,2]-c); k=G.sample(R,ys,th,X[:,1])/np.maximum(G.sample(R0,ys,th,X[:,1]),1e-3); k=1+(k-1)*amount*arm*smooth(top*sc+.04-X[:,1],0,.12); r0=np.maximum(G.sample(R0,ys,th,X[:,1]),1e-3); k=k*(1+((np.clip(r/r0,.5,1.2))**(-fill)-1)*arm*smooth(top*sc+.02-X[:,1],0,.12)*smooth(c-X[:,2],0,.05))     # bridge the hollow of the spine
+            return np.stack([X[:,0]*k,X[:,1],c+(X[:,2]-c)*k],1)
+        return s.do(f)
+    def slim_sleeve(s,most,amount=.8):
+        T=s.T; L=lap(T,len(s.X)); w=smooth(s.a.w,.45,.9)*amount
+        def f(X,B):
+            P,N=samples(None,B); tr=cKDTree(P)
+            for _ in range(2):
+                d,i=tr.query(X,k=4,workers=-1); h=((X[:,None]-P[i])*N[i]).sum(2).mean(1); D=N[i].mean(1)*(np.clip(h-most,0,.05)*w)[:,None]
+                for _ in range(6): D=.5*D+.5*(L@D)
+                X=X-D
+            return X
+        return s.do(f)
+    def coat_tails(s,at_,to,flare=.10,rows=30,m=150,axis=1.2,folds=1.,cut=0.,btn=(.985,.87),lap_=.16):
+        """the coat below the waist: one sheet wrapped round, left front over right"""
+        import copy
+        body_=s.a.w<.12
+        def rad(B):
+            s.at(B); sc=B.P[:13380,1].max()/REF[:13380,1].max(); return *s.R_[id(B)],torso_axis(B.P)[1](axis*sc),sc
+        def surf(B,th,y,off):
+            R,ys,c,sc=rad(B); q=B.P[:13380]; leg=q[(q[:,1]<1.0)&(np.abs(G.ARMW[:13380])<.1)]; yl=np.arange(.3,1.0,.02); H=straight(G.hull_grid(leg,lambda y:0.,lambda y:c,yl),yl,2,.999)
+            u=np.clip((at_-y)/(at_-to),0,1); r=G.sample(R,ys,th,np.full_like(y,(at_+.012)*sc)); r=np.maximum(r*(1+flare*u),G.sample(H,yl,th,y*sc)+.022*smooth(u,0,.15*(1 if folds==1 else 3))+0*r); r=r+folds*u**1.3*(.007*np.sin(th*5+.7)+.004*np.sin(th*9+1.9))*(1-np.exp(-(th/.5)**2))+off; return np.stack([r*np.sin(th),y*sc,c+r*np.cos(th)],1)
+        def sheet(TH,Y,off,slot,lip=0):
+            nr,nc=TH.shape; p=copy.copy(s); p.sheet=1; p.extra=[]; p.T=grid(nr,nc)
+            def at(B): return surf(B,((TH+np.pi)%(2*np.pi)-np.pi).ravel(),Y.ravel(),np.broadcast_to(off,TH.shape).ravel())
+            p.at=at; p.X=at(RB); N=vnormal(p.X,p.T)
+            if (N*p.X*[1,0,1]).sum()<0: p.T=p.T[:,::-1]
+            p.UT=p.T; p.uv=np.stack([TH.ravel()*.19,Y.ravel()],1); p.slot=np.full(len(p.T),slot); s.extra=getattr(s,"extra",[])+[p]
+        t=np.linspace(-lap_,2*np.pi+.10,m); y=np.linspace(at_,to,rows); TH,Y=np.meshgrid(t,y); ov=.0055*(1-smooth(t,-.10,.30))                    # left front lies on top
+        # turned edges: hem and front fold back so the cloth has thickness
+        t2=np.r_[t[0]+.012,t,t[-1]-.012]; y2=np.r_[y,to+.002]; TH,Y=np.meshgrid(t2,y2); O=np.tile(np.r_[ov[0]-.005,ov,-.005],(len(y2),1)); O[-1]-=.006; ed=np.minimum(np.abs(TH+lap_),np.abs(2*np.pi+.10-TH)); Y=at_-(at_-Y)*(1-cut*(1-smooth(ed,0,.42))**2); sheet(TH,Y,O,6)
+        for sg in(1,-1):                         # pocket flaps
+            tt=np.linspace(.72,1.22,16)*sg; yy=np.array([.952,.950,.93,.91,.900,.899]); TH,Y=np.meshgrid(tt,yy); Y=Y-.012*np.abs(np.abs(TH)-.72)/.5; O=np.full(TH.shape,.0045); O[0]=0; O[-1]=0; O[:,0]=0; O[:,-1]=0; sheet(TH,Y,O,6)
+        for yb in btn:                     # buttons
+            v=np.linspace(0,2*np.pi,15); rr=np.array([0,.6,.92,1.])[:,None]; TH=.215-lap_+rr*np.cos(v)*.0105/.16; Y=yb+rr*np.sin(v)*.0105; O=np.array([.0095,.0095,.0085,.0055])[:,None]+0*TH; sheet(TH,Y,O,3)
+        return s
+    def calm(s,below,n=40,k=.5):
+        """iron out creases below a height"""
+        L=lap(s.T,len(s.X)); w=smooth(below-s.a.y,0,.06)*(1-smooth(s.a.w,.08,.35)); bd=np.zeros(len(s.X),bool)
+        for l in loops(s.T): bd[l]=True
+        w[bd|(np.bincount(s.T.ravel(),np.repeat(s.slot,3),len(s.X))>0)]=0; s.do(lambda X,B:_iter(X,L,k*w,n)); return s.ref()
+    def level(s,at_,band=.10,axis=1.2):
+        """run the cut edge onto the ring the coat tails start from"""
+        w=smooth(at_+band-s.a.y,0,band*.9)*(s.a.w<.12); e=np.where((np.abs(s.a.y-at_)<1e-4)&(s.a.w<.12))[0]; t0=np.arctan2(s.X[e,0],s.X[e,2]+.05); t=np.arctan2(s.X[:,0],s.X[:,2]+.05); s.ring=None; body_=s.a.w<.12
+        near=cKDTree(np.stack([np.sin(t0),np.cos(t0)],1)).query(np.stack([np.sin(t),np.cos(t)],1),k=3)[1]
+        def f(X,B):
+            sc=B.P[:13380,1].max()/REF[:13380,1].max(); X=X.copy(); X[:,1]+=(at_*sc-X[e,1])[near].mean(1)*w; X[e,1]=at_*sc; c=torso_axis(B.P)[1](axis*sc); ys=np.arange(.9,1.4,.02); R=G.hull_grid(X[body_],lambda y:0.,lambda y:c,ys); th=np.arctan2(X[:,0],X[:,2]-c); r=np.hypot(X[:,0],X[:,2]-c); h=G.sample(R,ys,th,np.full(len(X),(at_+.012)*sc)); s.R_[id(B)]=(R,ys); k=1+(h/np.maximum(r,1e-6)-1)*w*(s.slot_v==0); return np.stack([X[:,0]*k,X[:,1],c+(X[:,2]-c)*k],1)
+        s.R_={}; s.slot_v=np.bincount(s.T.ravel(),np.repeat(s.slot,3),len(s.X)); return s.do(f)
     def refine(s):
         """split every triangle in four"""
         n=len(s.X); T=s.T; e=np.sort(np.vstack([T[:,[0,1]],T[:,[1,2]],T[:,[2,0]]]),1); ue,ei=np.unique(e,axis=0,return_inverse=True); ei=ei.ravel().reshape(3,-1)+n
@@ -171,6 +230,13 @@ class Cloth:
     def rims(s,d=.005):
         """turn the raw edges inwards so cloth has thickness"""
         s.edge=d; return s
+def straight(R,ys,top,keep):
+    """each ring at least as wide as the one above it, then eased"""
+    R=R.copy()
+    for i in range(len(ys)-2,-1,-1):
+        if ys[i]<top: R[i]=np.maximum(R[i],R[i+1]*keep)
+    for _ in range(3): R[1:-1]=.5*R[1:-1]+.25*(R[:-2]+R[2:]); R=.5*R+.25*(np.roll(R,1,1)+np.roll(R,-1,1))
+    return R
 def _iter(X,L,m,n):
     for _ in range(n): X=X+m[:,None]*(L@X-X)
     return X

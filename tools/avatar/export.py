@@ -28,7 +28,7 @@ def dye(name,c,size=1024):
         m=cover_mask(uv,UT,g); L=g.max(2).astype(np.float32) if name in("shoes","boots","hat") else g[...,1].astype(np.float32)
         if name=="kurta":                       # the source shirt is striped: keep its shading, lose the stripes, keep the buttons
             L=np.where(cv2.erode(m,np.ones((3,3),np.uint8))>0,L,np.median(L[m>0])); u8=L.astype(np.uint8); ker=cv2.getStructuringElement(cv2.MORPH_ELLIPSE,(9,9)); op=cv2.morphologyEx(u8,cv2.MORPH_OPEN,ker); lo_=cv2.erode(u8,np.ones((13,13),np.uint8)); base=cv2.GaussianBlur(cv2.max(lo_,60),(0,0),7).astype(np.float32); md=np.median(base[m>0]); base=np.clip(base,md*.86,md*1.1); base[m==0]=md; bt=(op.astype(float)-base>70)&(m>0); L=np.where(bt,base*1.5,base)
-        if name in("trousers","shorts"): L=L*0+np.median(L[m>0])                 # drawn as jeans: keep the folds, drop the denim wash
+        if name in("trousers","shorts","coat","blazer"): L=L*0+np.median(L[m>0])                 # drawn as jeans: keep the folds, drop the denim wash
         lum=ratio(L,m,190,{"hat":.3,"dress":.66}.get(name,.45)); lum=np.where(m>0,lum,190)
         if name in("shoes","boots"): lum=cv2.GaussianBlur(lum.astype(np.float32),(0,0),.8); lum=190+(lum-190)*.8
     lum=np.clip(lum,0,255).astype(np.uint8); out=np.dstack([lum,(255*extra).astype(np.uint8) if extra is not None else lum,lum]) if extra is not None else lum
@@ -80,7 +80,7 @@ def ease(X,T,kind):
 def from_cloth(name,kind,tex=True):
     c=SHOP[name]; p=Piece(); p.name=name; p.kind=kind; p.X=c.X; p.T=c.T; p.S=c.slot; p.at=c.at; p.uv=c.uv[c.UT]; p.fab=fabric(c.X,c.T,kind) if name in('shirt','tshirt','kurta') else grain(c); p.tex={}
     if tex: t,bx=dye(name,c); p.tex={0:t}; p.uv=(p.uv-bx[:2])/(bx[2:]-bx[:2])
-    for e in getattr(c,"extra",[]): n=len(p.X); p.X=np.vstack([p.X,e.X]); p.T=np.vstack([p.T,e.T+n]); p.S=np.r_[p.S,e.slot]; p.uv=np.vstack([p.uv,0*e.uv[e.UT]]); p.fab=np.vstack([p.fab,grain(e)]); p.at=lambda B,a=p.at,e=e:np.vstack([a(B),e.at(B)])
+    for e in getattr(c,"extra",[]): n=len(p.X); p.X=np.vstack([p.X,e.X]); p.T=np.vstack([p.T,e.T+n]); p.S=np.r_[p.S,e.slot]; p.uv=np.vstack([p.uv,0*e.uv[e.UT]]); p.fab=np.vstack([p.fab,e.uv[e.UT] if hasattr(e,'sheet') else grain(e)]); p.at=lambda B,a=p.at,e=e:np.vstack([a(B),e.at(B)])
     return p
 def from_out(name,kind,build,by_body=True):
     p=Piece(); p.name=name; p.kind=kind; b_=(lambda B:flat(build(B))) if by_body else (lambda B:flat(build(B.P))); p.X,p.T,p.S=b_(RB); p.at=lambda B:b_(B)[0]; p.uv=np.zeros((len(p.T),3,2)); p.fab=fabric(p.X,p.T,kind); p.tex={}; return p
@@ -109,6 +109,7 @@ for n in("blazer","jacket","coat"): add(from_cloth(n,"outer"))
 for n in("sneakers","shoes","boots"): add(from_cloth(n,"feet"))
 add(from_cloth("hat","head"))
 for n,k in KNITS.items(): add(from_out(n,"outer" if n=="fleece" else "mid",k))
+add(from_out("hood","hood",hood_piece(False))); add(from_out("hood-over","hood",hood_piece(True)))
 add(from_out("under-top","base",G.undershirt,False)); add(from_out("under-bottom","bottom",G.undershorts,False))
 for n in("beanie","cap"): add(from_out(n,"head",lambda X,n=n:G.headwear(X,n),False))
 add(from_out("gloves","hand",G.gloves,False)); add(from_out("scarf","scarf",lambda X:G.scarf(X,.030),False))
@@ -135,6 +136,7 @@ def write(p):
         k=u0 if name!="body" else u0[u0<13380]; occ=tm(np.vstack([X,REF[:13380]*(1 if name!="body" else 0)-(0 if name!="body" else 9)]),np.vstack([T if name!="body" else T[p.S==0],bt+len(X)])); ao[k]=rays(occ,X[k],N[k],.14,.0025); L=lap(T,len(X)); 
         for _ in range(3): ao=.5*ao+.5*(L@ao)
         ao=.30+.70*np.clip(ao*1.12,0,1)
+        if name=='scarf': ao=.55+.45*ao
     hid={}
     for m in overs(name):
         h=np.ones(len(X),bool)
@@ -143,6 +145,7 @@ def write(p):
         for _ in range(1): q=(~h)[T].any(1); vis[T[q]]=True
         h&=~vis
         if name=="body":
+            if m in('shirt','kurta','sweater','sweatshirt','hoodie','cardigan','fleece','blazer','jacket','coat'): h[:13380]|=(G.ARMW[:13380]>.6)&(REF[:13380,1]>.93)
             if KIND[m]=="feet": h[:13380]|=(REF[:13380,1]<.08)&(G.ARMW[:13380]<.1)
         else:                                   # drop scraps: what's left showing must reach a neckline, cuff or leg
             ca=getattr(SHOP.get(name),"r",None)
@@ -152,7 +155,10 @@ def write(p):
             if name=='under-top' and KIND[m]=='bottom': h=X[:,1]<.99
             if p.kind=='base' and m=='vest': h|=(aa.w<.3)&(X[:,1]<1.37)&(X[:,2]<NZ+.02)
             if p.kind in('base','mid') and m in('jacket','blazer','coat','vest','cardigan'): h|=(aa.w<.2)&(np.abs(X[:,0])>(.105 if m in('jacket','cardigan') else .075))&(X[:,1]<1.33)&(X[:,1]>(.95 if name in('kurta','dress') else .8))
-            if name=='hoodie': h|=((np.abs(X[:,0])>.082)|(X[:,2]<-.055))&(X[:,1]>1.40)        # the hood sits inside a collar
+            if p.kind in('base','mid') and m in('blazer','jacket','coat','fleece'): h|=(aa.w>.5)&(X[:,1]>.885)
+            if name=='hoodie': h|=((np.abs(X[:,0])>.060)|(X[:,2]<-.04))&(X[:,1]>1.40)                                    # its hood is a piece of its own
+            if p.kind=='mid' and m in('blazer','coat'): h|=((aa.w<.5)&(X[:,1]>1.18)&(np.abs(X[:,0])>(.018 if name=="hoodie" else .030)+(.13 if name=="hoodie" else .20)*np.maximum(0,X[:,1]-1.20)))|((aa.w>.5)&(X[:,1]>.868))
+            if p.kind in('base','mid') and m=='fleece': h|=aa.w<.5                                                        # zipped to the chin
             vt=T[(~h)[T].any(1)]
             if len(vt):
                 gr=sp.coo_matrix((np.ones(2*len(vt)),(np.r_[vt[:,0],vt[:,1]],np.r_[vt[:,1],vt[:,2]])),(len(X),len(X))); lb=sp.csgraph.connected_components(gr,False)[1]

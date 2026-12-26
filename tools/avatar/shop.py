@@ -14,9 +14,15 @@ c=shop("kurta",Cloth(O+"male_casualsuit03",range(9))).unline(1.33).settle().push
 c=shop("dress",Cloth(O+"wdg_mycenaean_tunic")).clear([],body=.006)
 # --- outerwear
 UP=["tshirt","shirt","kurta"]
-c=shop("blazer",Cloth(O+"male_elegantsuit01",[2,4,5,6,7,8,9,10,11,12,13,14,15,16,21,22],slots={k:3 for k in(11,12,13,14,15,16,21,22)})).unline().settle(.013).close_vent().clear(UP+LOW,.005)
-c=shop("jacket",Cloth(O+"male_casualsuit05",range(15))).unline().settle(.016).push(.004).clear(UP+LOW,.006)
-c=shop("coat",Cloth(O+"toigo_suit_with_jacket_and_bowtie",list(range(8,19)),slots={k:3 for k in(8,9,10,11)})).unline().settle(.016).close_vent().push(.006).clear(UP+LOW,.008).skirt(.52,.10,.004,4); m=c.X[c.T].mean(1); c.slot[(np.abs(m[:,0])<.035)&(m[:,1]>.99)&(m[:,1]<1.1)&(m[:,2]<-.05)]=6; c.back_panel(.525,.1)
+def suit():
+    """a one-piece jacket with its back vent sewn shut"""
+    c=Cloth(O+"male_elegantsuit01",[2,4,5,6,7,8,9,10,11,12,13,14,15,16,21,22],slots={k:3 for k in(11,12,13,14,15,16,21,22)}).unline().settle(.013).close_vent().ref(); return c.weld(.014,(np.abs(c.a.x)<.03)&(c.a.z<-.08)&(c.a.w<.1))
+def below(c,at_,to,**k):
+    """replace everything under the waist with one hanging sheet"""
+    c.ref(); c.clip(np.where(c.a.w>.3,1,c.a.y-at_)); c.level(at_,.15); q=(np.bincount(c.T.ravel(),np.repeat(c.slot==3,3),len(c.X))>0)&(c.a.w<.3); c.do(lambda X,B:X+q[:,None]*np.array([0,0,.007])); return c.coat_tails(at_,to,**k)
+below(shop("blazer",suit()).clear(UP+LOW,.005).calm(1.20,60).fall(.988,fill=.8),1.04,.845,flare=.03,rows=16,folds=.25,cut=.22,btn=(.985,),lap_=.13)
+c=shop("jacket",Cloth(O+"male_casualsuit05",range(15))).unline().settle(.016).push(.004).clear(UP+LOW,.006).fall(.995)
+below(shop("coat",suit()).push(.007).clear(UP+LOW,.009).slim_sleeve(.022).calm(1.20,60).fall(fill=.85),1.03,.50)
 # --- feet and heads
 shop("sneakers",Cloth("shoes_shoes06",[0,1,2,3,4,5],tex="outfit_shoes06",slots={2:3,3:3})).clear([],body=.002)
 shop("shoes",Cloth("shoes_shoes01",[0,1,2,3],tex="outfit_shoes01",slots={1:3,3:3})).clear([],body=.002)

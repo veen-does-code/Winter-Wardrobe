@@ -20,7 +20,7 @@ def bnd(which):
 KN,KH=bnd(lambda c:c[1]),bnd(lambda c:-abs(c[0])*9-c[1]); KC=np.minimum(bnd(lambda c:c[0]),bnd(lambda c:-c[0]))
 KH=np.where(KA.w>.45,9,KR[:,1]-KR[:,1].min()); BOT=KR[:,1][KA.w<.1].min()
 _ks={}
-def shape(name,B,ease,sleeve,fit=1.,fold=.004,armfold=.004,band=0,cuffband=0,over=UP+LOW,gap=.004):
+def shape(name,B,ease,sleeve,fit=1.,fold=.004,armfold=.004,band=0,cuffband=0,over=UP+LOW,gap=.004,cinch=.008):
     k=(name,id(B),fit)
     if k in _ks: return _ks[k]
     a=KA; X=ksurf(B); N=vnormal(X,KT); arm=smooth(a.w,.15,.85); near=smooth(KN,.0,.10); e=(ease*(1-arm)+sleeve*arm)*(.3+.7*near)*fit; X=X+N*e[:,None]
@@ -33,8 +33,10 @@ def shape(name,B,ease,sleeve,fit=1.,fold=.004,armfold=.004,band=0,cuffband=0,ove
         for _ in range(8): D=.5*D+.5*(KL@D)
         X=X+D
     N=vnormal(X,KT); X=X+N*((wob(a,fold,BOT,ch)+arm_folds(a,armfold))*fit)[:,None]
-    if band: X=X-N*(smooth(band+.03-KH,0,.045)*(1-a.w)*min(ease*.5,.008))[:,None]
-    if cuffband: X=X-N*(smooth(cuffband+.03-KC,0,.04)*a.w*min(sleeve*.6,.008))[:,None]
+    pit=4*a.w*(1-a.w)*smooth(a.y,1.22,1.27)*(1-smooth(a.y,1.38,1.42))
+    for _ in range(14): X=X+.5*pit[:,None]*(KL@X-X)
+    if band: X=X-N*(smooth(band+.03-KH,0,.045)*(1-a.w)*min(ease*.8,cinch))[:,None]
+    if cuffband: X=X-N*(smooth(cuffband+.03-KC,0,.04)*a.w*min(sleeve*.8,cinch))[:,None]
     X=np.where(kpin[:,None],X,X+.4*(KL@X-X)); _ks[k]=(X,vnormal(X,KT)); return _ks[k]
 def knit(name,B,ease=.010,sleeve=.009,fit=1.,neck=0,rib=.016,band=.05,cuffband=.05,v=None,open_=None,sleeveless=None,zip_=False,btn=None,pocket=None,coll=None,fold=.004,**k):
     X,N=shape(name,B,ease,sleeve,fit,fold,band=band,cuffband=0 if sleeveless else cuffband,**k); a=KA; front=a.z>np.where(a.y<1.25,NZ+.03,NZ-.0); fn=KN-neck
@@ -56,7 +58,7 @@ def knit(name,B,ease=.010,sleeve=.009,fit=1.,neck=0,rib=.016,band=.05,cuffband=.
     elif cuffband: patch("cb",np.where(a.w>.4,cuffband-KC,-1),.0028,1)
     if zip_: patch("zp",np.where(front,.006-np.abs(a.x),-1),.003,4)
     if pocket:
-        for i,(px,py,pw,ph,slot) in enumerate(pocket): patch(f"pk{i}",[np.where(front&(a.w<.3),pw/2-np.abs(np.abs(a.x)-px)-.3*np.maximum(0,(a.y-py)),-1) if slot==0 and px==0 else np.where(front&(a.w<.3),pw/2-np.abs(np.abs(a.x)-px),-1),ph/2-np.abs(a.y-py)],.0035,slot)
+        for i,(px,py,pw,ph,slot) in enumerate(pocket): patch(f"pk{i}",[np.where(front&(a.w<.3),pw/2-np.abs(np.abs(a.x)-px)-.62*np.maximum(0,(a.y-py+.03)),-1) if slot==0 and px==0 else np.where(front&(a.w<.3),pw/2-np.abs(np.abs(a.x)-px),-1),ph/2-np.abs(a.y-py)],.0035,slot)
     if coll:                                  # a band standing up from the neck edge
         key=(name,"col")
         if key not in G._topo:
@@ -66,24 +68,57 @@ def knit(name,B,ease=.010,sleeve=.009,fit=1.,neck=0,rib=.016,band=.05,cuffband=.
         h=coll; R=np.vstack([p-d*.001,p+up*h*.35+d*.001,p+up*h*.75-d*.001,p+up*h-d*.003,p+up*(h-.002)-d*.009,p+up*h*.5-d*.009,p-d*.008]); T2=grid(7,len(l)); o.add(R,T2,None,0)
     if btn: sc=B.P[:13380,1].max()/REF[:13380,1].max(); buttons(o,V,T,[y*sc for y in btn[0]],btn[1],btn[2])
     return o
-def hood(o,B,gap=.0):
-    P=B.P; n=G.J("neck01",P=P); m=44; k=22; H=[]
-    # a soft pouch lying on the upper back, wrapping forward to the collarbones
-    for t in np.linspace(-1,1,m):
-        th=t*2.35; s=abs(t); c=n+np.array([np.sin(th)*(.088+.012*(1-s)-.020*smooth(s,.8,1)),-.018-.058*smooth(s,.45,1)+.022*(1-smooth(s,0,.6)),-np.cos(th)*(.080+.018*(1-smooth(s,0,.7)))-.004+.030*smooth(s,.5,1)]); d=np.array([np.sin(th),0,-np.cos(th)]); wd=(.036+.040*(1-smooth(s,0,.85)))*(1-.75*smooth(s,.72,1)); hg=(.030+.052*(1-smooth(s,0,.8)))*(1-.75*smooth(s,.72,1))
-        for v in np.linspace(0,2*np.pi,k,endpoint=False): r=1+.10*np.sin(3*v+t*5)+.05*np.sin(5*v-t*7); H.append(c+d*(wd*.5*r*np.cos(v)+.010)+np.array([0,hg*.62*r*np.sin(v)-.030*(1-s)*np.cos(v),0]))
-    H=np.array(H); T=grid(m,k,True); e=[np.arange(k),(m-1)*k+np.arange(k)]; V=np.vstack([H,H[e[0]].mean(0),H[e[1]].mean(0)]); T=np.vstack([T,[(e[0][(i+1)%k],e[0][i],m*k) for i in range(k)],[(e[1][i],e[1][(i+1)%k],m*k+1) for i in range(k)]]); T=T if (vnormal(V,T)[:m*k]*(H-np.repeat(H.reshape(m,k,3).mean(1),k,0))).sum()>0 else T[:,::-1]; o.add(V,T,None,0)
-    sc=P[:13380,1].max()/REF[:13380,1].max(); X=o.X
-    for sg in(1,-1):                          # drawstrings
-        q=[]; 
-        for y in np.linspace(NY-.070,NY-.235,12)*sc: j=X[(np.abs(X[:,1]-y)<.02)&(np.abs(X[:,0]-sg*.034)<.02)]; q.append([sg*(.034+.004*np.sin(y*60)),y,j[:,2].max()+.0045])
-        tube(o,q,.0024,5); tube(o,np.array(q[-1])+np.linspace([0,.002,0],[0,-.016,0],3),.0034,4)
+OUTER=["blazer","jacket","coat"]
+def hood(o,B,over=False):
+    """a hood worn down: stands round the neck, crosses at the front, falls down the back"""
+    P=B.P; sc=P[:13380,1].max()/REF[:13380,1].max(); X,N=o.X,o.N; key=("hood","ring")
+    if key not in G._topo: i=np.where(np.abs(KN-.010)<.012)[0]; G._topo[key]=i
+    i=G._topo[key]; q=X[i]; c=np.array([0,0,q[:,2].mean()]); ang=np.arctan2(q[:,0],-(q[:,2]-c[2]))      # 0 = back
+    m=84; ph=np.linspace(-(np.pi+.20),np.pi+.20,m); k=[]
+    for t in ph: w=np.exp(-(((ang-t+np.pi)%(2*np.pi)-np.pi)/.16)**2); k.append((q*w[:,None]).sum(0)/w.sum())
+    K=np.array(k); K[:,0]*=np.where(np.abs(ph)>np.pi,1,1); s=np.clip(np.abs(ph)/np.pi,0,1); d=np.stack([np.sin(ph),0*ph,-np.cos(ph)],1)
+    back=1-smooth(s,.05,.62); fr=smooth(s,.62,1.0); H=.052+.012*(1-back)-.040*fr; C=.034+.040*back-.010*fr; D=.026+.120*back**1.2+.016*fr; dip=.030*fr
+    if over: H=H+.022*(1-fr); C=C+.016*(1-fr); D=D+.012*back
+    prof=np.array([[.00,-.10,0],[-.02,.35,0],[.06,.78,0],[.30,1.0,0],[.62,.92,0],[.90,.55,0],[1.04,.05,0],[1.10,0,.35],[1.08,0,.72],[.92,0,.95],[.62,0,1.0],[.30,0,.86],[.12,0,.5]])
+    from scipy.interpolate import CubicSpline
+    u=np.linspace(0,1,len(prof)); pr=CubicSpline(u,prof)(np.linspace(0,1,30)); n=len(pr); sag=np.array([0,-1,0]); V=np.zeros((m,n,3))
+    for j,(o_,h_,d_) in enumerate(pr): V[:,j]=K+d*(o_*C)[:,None]+np.stack([0*s,h_*H-d_*D-dip,0*s],1)
+    # soft pleats where the cloth gathers
+    v=np.linspace(0,1,n); plea=.0045*np.sin(ph[:,None]*7+v*9)+.0035*np.sin(ph[:,None]*3-v*14); V+=d[:,None]*(plea*smooth(v,.15,.4)*(1-smooth(v,.8,1)))[...,None]*(.4+.6*back)[:,None,None]
+    V[:,:,2]+=np.where(ph>0,.0065,-.0005)[:,None]*fr[:,None]             # one side crosses over the other
+    F=V.reshape(-1,3); T=grid(m,n); L=lap(T,len(F)); key=("hood","flip")
+    trB=cKDTree(P[:13380]); NB=vnormal(P[:13380],np.vstack([np.array(b.F["body"])[:,[0,1,2]],np.array(b.F["body"])[:,[0,2,3]]])); trX=cKDTree(X); jv=np.tile(np.arange(n),m)
+    sv=np.repeat(s,n); tops=[]
+    if over:                                  # clears the collar and lies on the coat's back
+        for nm in OUTER:
+            c_=SHOP[nm]; Xo=c_.at(B); No=vnormal(Xo,c_.T); u_=np.unique(c_.T); u_=u_[c_.a.w[u_]<.5]; tops.append((cKDTree(Xo[u_]),Xo[u_],No[u_],.006))
+    for it in range(9):
+        for tr,Q,M,g in [(trB,P[:13380],NB,.004),(trX,X,N,.0075)]+tops:
+            dd,ii=tr.query(F,k=4); h=((F[:,None]-Q[ii])*M[ii]).sum(2).mean(1); g=g if tr is trB else np.where(jv>19,.0025,.0115); need=np.where(dd[:,0]<.05,np.maximum(0,g-h),0)*(1 if tr is trB else (jv>6) if tr is trX else (jv>8)*(1-smooth(sv,.50,.66))); z=need.copy()
+            for _ in range(3): z=np.maximum(need,L@z)
+            F=F+M[ii].mean(1)*z[:,None]
+        if it<5: F=F+.35*(L@F-F)*((jv>0)&(jv<n-1))[:,None]
+    if key not in G._topo: nn=vnormal(F,T); ctr=F.reshape(m,n,3).mean(1); G._topo[key]=((F-np.repeat(ctr,n,0))*nn).sum()<0
+    if G._topo[key]: T=T[:,::-1]
+    o.add(F,T,None,0)
+    A=np.vstack([X,F])
+    for sg in(1,-1):                          # drawstrings, out of metal eyelets
+        x0=.036*sg; ys=np.linspace(NY-.062,NY-.27,16)*sc; q=[]
+        for y in ys: j=A[(np.abs(A[:,1]-y)<.012)&(np.abs(A[:,0]-x0)<.012)&(A[:,2]>c[2])]; q.append([x0+.003*np.sin(y*55+sg),y,(j[:,2].max() if len(j) else q[-1][2]-.006)+.0042])
+        q=np.array(q); z=q[:,2]
+        for _ in range(3): z[1:-1]=np.maximum(z[1:-1],.5*(z[:-2]+z[2:]))
+        tube(o,q,.0027,2,6); tube(o,q[-1]+np.linspace([0,.004,0],[0,-.018,0],3),.0037,4,6)
+        w=np.linspace(0,2*np.pi,13); o.add(np.vstack([q[0]+[0,0,-.001]]+[q[0]+[.0062*np.cos(x),.0062*np.sin(x),-.0012] for x in w]),np.array([(0,x,x+1) for x in range(1,13)]),None,4)
     return o
+def hood_piece(over):
+    def f(B):
+        k=KNITS['hoodie'](B); o=Out(); o.X,o.N=k.X,k.N; return hood(o,B,over)
+    return f
 CAR=[(.7,.012),(1.12,.010),(NY-.06,.050),(1.6,.075)]; ZIP=[(.7,.002),(1.2,.002),(NY-.06,.006),(1.6,.012)]
 KNITS=dict(
  sweater=lambda B,fit=1:knit("sweater",B,.010,.008,fit),
  sweatshirt=lambda B,fit=1:knit("sweatshirt",B,.013,.012,fit,fold=.006,armfold=.006),
- hoodie=lambda B,fit=1:hood(knit("hoodie",B,.014,.013,fit,neck=.012,rib=0,fold=.006,armfold=.006,pocket=[(0,1.0,.27,.15,0)]),B),
+ hoodie=lambda B,fit=1:(knit("hoodie",B,.021,.019,fit,neck=.010,rib=0,band=.058,cuffband=.058,cinch=.017,fold=.007,armfold=.007,pocket=[(0,.985,.30,.17,0)])),
  cardigan=lambda B,fit=1:knit("cardigan",B,.011,.009,fit,open_=CAR,btn=([1.12,1.04,.96],.0,5)),
  vest=lambda B,fit=1:knit("vest",B,.009,.0,fit,v=(.12,.062),sleeveless=.42),
  fleece=lambda B,fit=1:knit("fleece",B,.018,.016,fit,zip_=True,coll=.052,over=UP+LOW,pocket=[(.10,1.04,.10,.010,1)],fold=.005))
