@@ -151,7 +151,8 @@ def write(p):
             for l in loops(T): rim_[l]=True
             if name=='under-top' and KIND[m]=='bottom': h=X[:,1]<.99
             if p.kind=='base' and m=='vest': h|=(aa.w<.3)&(X[:,1]<1.37)&(X[:,2]<NZ+.02)
-            if p.kind in('base','mid') and m in('jacket','blazer','coat','vest','cardigan'): h|=(aa.w<.2)&(np.abs(X[:,0])>(.105 if m in('jacket','cardigan') else .075))&(X[:,1]<1.33)&(X[:,1]>.95)
+            if p.kind in('base','mid') and m in('jacket','blazer','coat','vest','cardigan'): h|=(aa.w<.2)&(np.abs(X[:,0])>(.105 if m in('jacket','cardigan') else .075))&(X[:,1]<1.33)&(X[:,1]>(.95 if name in('kurta','dress') else .8))
+            if name=='hoodie': h|=((np.abs(X[:,0])>.082)|(X[:,2]<-.055))&(X[:,1]>1.40)        # the hood sits inside a collar
             vt=T[(~h)[T].any(1)]
             if len(vt):
                 gr=sp.coo_matrix((np.ones(2*len(vt)),(np.r_[vt[:,0],vt[:,1]],np.r_[vt[:,1],vt[:,2]])),(len(X),len(X))); lb=sp.csgraph.connected_components(gr,False)[1]

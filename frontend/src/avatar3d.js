@@ -406,7 +406,9 @@ export class Avatar {
     const fit = p.name === "scarf" ? (look.outer ? 1.9 : look.mid ? 0.6 : -0.7) : FIT[item?.fit] ?? 0;
     // an oversized shirt mustn't burst through a slim jacket
     const cap = { base: look.outer || look.mid ? 0.1 : 1, mid: look.outer ? 0.2 : 1, bottom: look.outer || ["kurta", "dress"].includes(look.base) ? 0.3 : 1 }[kind] ?? 1;
-    const w = [...weights, p.name === "scarf" ? fit : Math.min(fit, cap)];
+    // a jacket presses the layers under it flat
+    const press = look.outer ? { base: 0.25, mid: 0.6 }[kind] || 0 : look.mid && kind === "base" ? 0.2 : 0;
+    const w = [...weights, p.name === "scarf" ? fit : Math.min(fit, cap) - press];
     const pos = new Float32Array(p.base);
     p.deltas.forEach((delta, c) => {
       const k = delta && w[c] * delta.s;
