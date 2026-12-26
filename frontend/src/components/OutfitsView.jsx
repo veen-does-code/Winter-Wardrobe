@@ -10,7 +10,8 @@ const EXAMPLES = [
   "Friend's wedding, need to look formal",
   "Weekend trek, mostly outdoors",
 ];
-import Figure, { BUILDS, DEFAULT_SHAPE, SKIN_TONES } from "./Figure.jsx";
+import AvatarStage from "./AvatarStage.jsx";
+import { BUILDS, DEFAULT_SHAPE, SKIN_TONES } from "./Figure.jsx";
 import Garment from "./Garment.jsx";
 import { displayColour } from "../colour.js";
 import { storageKey } from "../auth.js";
@@ -101,6 +102,13 @@ function ShapePanel({ shape, onChange }) {
     <div className="shape">
       <h2 className="shape__title">Your shape</h2>
       <p className="muted shape__hint">Outfits are shown on a figure like you. Saved in this browser.</p>
+      <div className="seg" role="group" aria-label="Body type">
+        {["masculine", "feminine"].map((b) => (
+          <button key={b} type="button" aria-pressed={(shape.body || "masculine") === b} onClick={() => set({ body: b })}>
+            {b.charAt(0).toUpperCase() + b.slice(1)}
+          </button>
+        ))}
+      </div>
       <div className="seg" role="group" aria-label="Build">
         {Object.keys(BUILDS).map((b) => (
           <button key={b} type="button" aria-pressed={shape.build === b}
@@ -158,7 +166,7 @@ function DressingRoom({ result, photos, shape, onShape }) {
             </button>
           ))}
         </div>
-        <Figure items={outfit.items} shape={shape} hidden={hidden} animateKey={`${pick}-${outfit.items.map((i) => i.itemId).join()}`} />
+        <AvatarStage items={outfit.items} shape={shape} hidden={hidden} animateKey={`${pick}-${outfit.items.map((i) => i.itemId).join()}`} />
         <div className="layers">
           <span className="layers__title">Layers</span>
           {worn.map((it) => (
