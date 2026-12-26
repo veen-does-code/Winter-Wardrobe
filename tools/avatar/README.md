@@ -1,6 +1,6 @@
 # 3D avatar generator
 
-Builds `frontend/public/avatar-v2/`: the posed figure, hair, and one 3D model
+Builds `frontend/public/avatar-v3/`: the posed figure, hair, and one 3D model
 per type of garment, with their textures. Only needed to change the figure or
 the clothes; the site uses the files already in the repo.
 
@@ -17,7 +17,7 @@ npm pack ara3d-data@1.4.0 && tar xzf ara3d-data-1.4.0.tgz   # the CC0 outfits
 pip install numpy scipy trimesh embreex opencv-python-headless
 cd tools/avatar
 MH_DATA=/path/to/makehuman/makehuman/data ART_DATA=/path/to/package/assets \
-  python3 export.py ../../frontend/public/avatar-v2
+  python3 export.py ../../frontend/public/avatar-v3
 ```
 
 | File | What it does |
