@@ -14,6 +14,10 @@ npm install
 npm run dev
 ```
 
+The 3D figure is drawn by `src/avatar3d.js` from the files in `public/avatar-v3`, loaded as
+each garment is worn. If you rebuild those files, use a new folder name so browsers don't mix
+old and new ones.
+
 With no `.env.local`, the app shows sample clothes, so it works without AWS.
 To use the real backend, copy `.env.example` to `.env.local` and set:
 
