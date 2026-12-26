@@ -1,29 +1,34 @@
 # 3D avatar generator
 
-Builds `frontend/public/avatar/`: the posed figure and one 3D template per type
-of garment. Only needed to change the figure or the clothes; the site uses the
-files already in the repo.
+Builds `frontend/public/avatar-v2/`: the posed figure, hair, and one 3D model
+per type of garment, with their textures. Only needed to change the figure or
+the clothes; the site uses the files already in the repo.
 
-The figure is the MakeHuman base mesh, whose assets are CC0. The clothes are
-made by these scripts: they take the body's surface, ease it outward, let it
-hang like fabric, and trim it along necklines, hems and openings. Each garment
-is rebuilt for every body shape with the same points, so the site can blend
-between shapes.
+The figure comes from the MakeHuman base mesh. Most clothes, the shoes, hat,
+hair, skin, eyes and brows start from outfits that artists made for MakeHuman,
+all released under CC0 (public domain). The scripts fit them to the posed body,
+take outfits apart into separate garments, keep each layer outside the one
+below, and strip their colours so the site can dye them to match each item.
+Knitwear, scarf, gloves, beanie and cap are made by the scripts themselves.
 
 ```
 git clone --depth 1 https://github.com/makehumancommunity/makehuman.git
-pip install numpy scipy
+npm pack ara3d-data@1.4.0 && tar xzf ara3d-data-1.4.0.tgz   # the CC0 outfits
+pip install numpy scipy trimesh embreex opencv-python-headless
 cd tools/avatar
-MH_DATA=/path/to/makehuman/makehuman/data python3 export.py ../../frontend/public/avatar
+MH_DATA=/path/to/makehuman/makehuman/data ART_DATA=/path/to/package/assets \
+  python3 export.py ../../frontend/public/avatar-v2
 ```
 
 | File | What it does |
 |---|---|
-| `body.py` | Loads the mesh, applies shape settings and the standing pose |
-| `cloth.py` | Smoothing, trimming and other mesh tools |
-| `garments.py` | How tops, trousers, skirts, shoes, hats and hair are built |
-| `catalog.py` | The settings for each garment |
-| `export.py` | Writes the compact files `src/avatar3d.js` reads |
+| `body.py` | Loads the mesh, applies shape settings, pose and expression |
+| `proxy.py`, `islands.py` | Read the artist models and fit them to any body |
+| `tailor.py` | Cutting, layering, draping and hems |
+| `shop.py` | Which model becomes which garment, and how it's altered |
+| `knit.py` | Sweaters, sweatshirts, hoodies, cardigans, vests, fleeces |
+| `cloth.py`, `garments.py` | Mesh tools, and the accessories |
+| `export.py` | Textures, soft shading, and the files `src/avatar3d.js` reads |
 
-If a garment's hem, cuffs or neckline change, update `COVER` in
-`frontend/src/avatar3d.js` too: it decides which hidden triangles to skip.
+`export.py` also ray-traces which parts of each layer can't be seen under every
+other garment, so the site can leave them out and nothing pokes through.

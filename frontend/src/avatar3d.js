@@ -1,9 +1,10 @@
 // The 3D avatar: loads the body and clothes made by tools/avatar, shapes them
 // to the user's settings, hides what's covered, and draws them with Three.js.
 import * as THREE from "three";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { displayColour } from "./colour.js";
 
-const BASE = `${import.meta.env.BASE_URL}avatar/`;
+const BASE = `${import.meta.env.BASE_URL}avatar-v2/`;
 const cache = new Map();
 let manifest;
 
@@ -25,97 +26,84 @@ async function part(name) {
     const buf = await (await get(`${BASE}${name}.bin`)).arrayBuffer();
     const n = m.n;
     let o = 0;
-    const q = new Int16Array(buf, o, n * 3); o += n * 6;
+    const take = (Type, count) => { const a = new Type(buf, o, count); o += a.byteLength; return a; };
+    const q = take(Int16Array, n * 3);
     const base = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) base[i * 3 + k] = q[i * 3 + k] * m.s + m.mid[k];
-    const deltas = m.d.map((s) => { const d = new Int8Array(buf, o, n * 3); o += n * 3; return { d, s }; });
-    const arm = new Uint8Array(buf, o, n); o += n;
-    const tint = new Uint8Array(buf, o, n); o += n;
-    o += (4 - (o % 4)) % 4;
-    const uv = new Float32Array(buf, o, n * 2); o += n * 8;
-    const index = new Uint16Array(buf, o, m.t);
-    return { name, n, base, deltas, arm, tint, uv, index, groups: m.g };
+    const deltas = m.d.map((s) => (s ? { d: take(Int16Array, n * 3), s } : null));
+    const uv = Float32Array.from(take(Uint16Array, n * 2), (v) => v / 65535);
+    const cloth = Float32Array.from(take(Int16Array, n * 2), (v) => v / 8000); // metres along the fabric
+    const weld = take(Uint16Array, n); // the first copy of each point, where a seam splits it
+    const index = take(Uint16Array, m.t);
+    const shade = take(Uint8Array, n); // soft shadow in folds and creases
+    const hid = Object.fromEntries(m.hid.map((k) => [k, take(Uint8Array, Math.ceil(n / 8))]));
+    const tex = {};
+    await Promise.all(Object.entries(m.tex).map(async ([slot, t]) => {
+      const d = [].concat(t.d);
+      tex[slot] = { ...t, d: await Promise.all(d.map((f) => image(f, t.own))), n: t.n && await image(t.n) };
+    }));
+    return { name, n, base, deltas, uv, cloth, weld, index, shade, hid, tex, groups: m.g };
   });
 }
 
-/* What each garment covers, measured on the reference body (metres). Used to
-   leave out triangles nobody can see, so layers never poke through. */
-const NECK = 1.487;
-const top = (hem, cuff, neck, gap) => ({ hem, cuff, neck, gap });
-const COVER = {
-  "under-top": top(0.852, 0, 0.115), tshirt: top(0.852, 0.68, 0.088), shirt: top(0.852, 2, 0.078),
-  kurta: top(0.56, 2, 0.08), dress: top(0.5, 0.55, 0.105),
-  sweater: top(0.852, 2.02, 0.092), sweatshirt: top(0.852, 2.02, 0.092), hoodie: top(0.852, 2.02, 0.1),
-  vest: top(0.852, 0, 0.24), cardigan: top(0.852, 2.02, 0.092, [[0.7, 0.012], [1.12, 0.006], [1.447, 0.06], [1.6, 0.07]]),
-  blazer: top(0.797, 1.95, 0.09, [[0.7, 0.035], [0.95, 0.004], [1.06, 0.001], [1.437, 0.062], [1.6, 0.07]]),
-  jacket: top(0.93, 2, 0.09, [[0.7, 0.03], [1.1, 0.035], [1.467, 0.055], [1.6, 0.06]]),
-  fleece: top(0.852, 2, 0.09, [[0.7, 0.012], [1.2, 0.014], [1.467, 0.05], [1.6, 0.055]]),
-  coat: top(0.5, 1.98, 0.09, [[0.3, 0.045], [0.7, 0.035], [0.98, 0.012], [1.12, 0.01], [1.437, 0.064], [1.6, 0.07]]),
-  skirt: { waist: 1, hem: 0.56 },
-  trousers: { waist: 1.005, hem: 0.075 }, jeans: { waist: 0.99, hem: 0.07 }, shorts: { waist: 1.005, hem: 0.54 },
-  "under-bottom": { waist: 1.012, hem: 0.66 },
-};
-const SHOE_TOP = { boots: 0.19, sneakers: 0.1, shoes: 0.088 };
+const image = (file, colour) => once(`tex-${file}`, async () => {
+  const t = await new THREE.TextureLoader().loadAsync(BASE + file);
+  t.anisotropy = 8;
+  if (colour) t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+});
 
-const interp = (pts, y) => {
-  if (y <= pts[0][0]) return pts[0][1];
-  for (let i = 1; i < pts.length; i++) {
-    const [y1, v1] = pts[i], [y0, v0] = pts[i - 1];
-    if (y <= y1) return v0 + ((v1 - v0) * (y - y0)) / (y1 - y0);
-  }
-  return pts[pts.length - 1][1];
-};
-
-function coversTop(c, x, y, z, arm, m) {
-  if (arm) return (arm - 1) / 50 < c.cuff - 0.12;
-  if (y < c.hem + m) return false;
-  if (y > NECK + 0.02) return false; // head and neck
-  const dz = z - (-0.066 + 0.37 * (y - NECK));
-  if (y > NECK - (dz > 0 ? 0.15 : 0.06)) {
-    if (Math.hypot(x, dz * (dz > 0 ? 0.86 : 1.25)) < c.neck * 0.92 + 0.028) return false;
-  }
-  if (c.gap && z > (y < 1.25 ? -0.04 : -0.07) && Math.abs(x) < interp(c.gap, y) + 0.03) return false;
-  return true;
-}
-
-/** Which vertices of `name` are hidden, given everything being worn. */
-function hiddenTest(name, kind, look) {
-  const over = [];
-  const order = ["base", "mid", "outer"];
-  const at = order.indexOf(kind);
-  if (kind !== "accessory" && kind !== "footwear") for (const l of order) {
-    const g = look[l] && COVER[look[l]];
-    if (!g || (at >= 0 && order.indexOf(l) <= at)) continue;
-    // a layer that ends level with the one above it shouldn't peek out below
-    const own = COVER[name]?.cuff !== undefined ? COVER[name].hem : null;
-    const m = own !== null && own > g.hem - 0.01 ? -1 : kind === "bottom" ? 0.006 : 0.03;
-    over.push((x, y, z, a) => coversTop(g, x, y, z, a, m));
-  }
-  const b = look.bottom && COVER[look.bottom];
-  const shoe = SHOE_TOP[look.footwear];
-  if (kind === "skin") {
-    if (b) over.push((x, y, z, a) => !a && y < b.waist && y > b.hem + 0.035);
-    if (shoe) over.push((x, y, z, a) => !a && y < shoe - 0.02);
-    if (look.accessory === "gloves") over.push((x, y, z, a) => a && (a - 1) / 50 > 2);
-  }
-  if (kind === "bottom" && shoe > 0.15 && name !== "skirt") over.push((x, y, z, a) => !a && y < shoe - 0.012);
-  if (look.accessory === "scarf" && at >= 0) over.push((x, y, z, a) => !a && y > 1.465); // collars tuck in
-  if (kind === "hair") {
-    const line = { beanie: 1.675, cap: 1.68, hat: 1.68 }[look.accessory];
-    if (line) over.push((x, y) => y > line);
-  }
-  return over.length ? (x, y, z, a) => over.some((f) => f(x, y, z, a)) : null;
-}
-
-/** Draws trousers and skirts in a little where a top's hem falls over them. */
-function tuck(g, p, look) {
-  const hem = Math.min(...["base", "mid", "outer"].map((l) => COVER[look[l]]?.hem ?? 9));
-  if (hem > 2) return;
-  const pos = g.attributes.position.array, n = g.attributes.normal.array;
+/** Which points of a part can't be seen, given everything else being worn. The
+    bitmaps were ray-traced when the models were made. Null when nothing is. */
+function hiddenPoints(p, kind, worn, look) {
+  const maps = worn.filter((n) => n !== p.name && p.hid[n]).map((n) => p.hid[n]);
+  const line = kind === "hair" && { beanie: 1.655, cap: 1.67, hat: 1.655 }[look.accessory];
+  const collar = look.accessory === "scarf" && ["base", "mid", "outer"].includes(kind); // collars tuck in
+  if (!maps.length && !line && !collar) return null;
+  const h = new Uint8Array(p.n);
   for (let i = 0; i < p.n; i++) {
-    const t = Math.max(0, Math.min(1, (p.base[i * 3 + 1] - (hem - 0.1)) / 0.1));
-    if (t) for (let k = 0; k < 3; k++) pos[i * 3 + k] -= n[i * 3 + k] * 0.011 * t;
+    const y = p.base[i * 3 + 1];
+    if (maps.some((b) => (b[i >> 3] >> (i & 7)) & 1) || (line && y > line) || (collar && y > 1.475)) h[i] = 1;
   }
+  return h;
+}
+
+/** Smooth shading that ignores the seams where the texture is cut. */
+function normals(pos, index, weld) {
+  const n = new Float32Array(pos.length);
+  for (let i = 0; i < index.length; i += 3) {
+    const a = index[i] * 3, b = index[i + 1] * 3, c = index[i + 2] * 3;
+    const ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2];
+    const vx = pos[c] - pos[a], vy = pos[c + 1] - pos[a + 1], vz = pos[c + 2] - pos[a + 2];
+    const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
+    for (let k = 0; k < 3; k++) { const w = weld[index[i + k]] * 3; n[w] += x; n[w + 1] += y; n[w + 2] += z; }
+  }
+  for (let i = 0; i < weld.length; i++) {
+    const w = weld[i] * 3, l = Math.hypot(n[w], n[w + 1], n[w + 2]) || 1;
+    if (w === i * 3) { n[w] /= l; n[w + 1] /= l; n[w + 2] /= l; }
+    else { n[i * 3] = n[w]; n[i * 3 + 1] = n[w + 1]; n[i * 3 + 2] = n[w + 2]; }
+  }
+  return n;
+}
+
+/** Colours a photographed texture: it keeps its light and shade, the item brings
+    the colour. With `masked`, green says how much of the colour to take, so
+    white trainer soles and dark belts stay as they are. */
+function dyed(mat, t, tex, level) {
+  mat.onBeforeCompile = (s) => {
+    s.uniforms.dyeMap = { value: tex };
+    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vDye;").replace("#include <uv_vertex>", "#include <uv_vertex>\nvDye = uv;");
+    const paint = t.rgb ? "diffuseColor.rgb *= pow(dy.rgb * LEVEL, vec3(2.2));"
+      : t.m ? "diffuseColor.rgb = mix(vec3(0.86), diffuseColor.rgb, dy.g) * pow(dy.r * LEVEL, 2.2);"
+        : "diffuseColor.rgb *= pow(dy.r * LEVEL, 2.2);";
+    s.fragmentShader = s.fragmentShader
+      .replace("#include <common>", "#include <common>\nvarying vec2 vDye;\nuniform sampler2D dyeMap;")
+      .replace("#include <map_fragment>", `#include <map_fragment>\nvec4 dy = texture2D(dyeMap, vDye);\n${paint.replace("LEVEL", level.toFixed(4))}${t.a ? "\ndiffuseColor.a *= dy.a;" : ""}`)
+      // weave on top of the creases: three.js normally uses only one of the two
+      .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n#if defined(USE_BUMPMAP) && defined(USE_NORMALMAP_TANGENTSPACE)\nnormal = perturbNormalArb(-vViewPosition, normal, dHdxy_fwd(), faceDirection);\n#endif");
+  };
+  mat.customProgramCacheKey = () => `dyed-${t.rgb ? "rgb" : t.m ? "m" : "g"}-${level}-${t.a || 0}`;
+  return mat;
 }
 
 /* Fabric ---------------------------------------------------------------- */
@@ -127,6 +115,7 @@ const canvasTex = (size, draw, repeat, srgb) => {
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.repeat.set(repeat, repeat);
+  t.channel = 1;
   t.anisotropy = 8;
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;
   return t;
@@ -177,6 +166,12 @@ const PATTERN = {
     }
   }, 5, true),
 };
+PATTERN.pinstriped = () => { // the same stripes, running down shirts and suits
+  const t = PATTERN.striped();
+  t.rotation = Math.PI / 2;
+  t.repeat.set(34, 34);
+  return t;
+};
 const pattern = (k) => (PATTERN[k] ? (memo[`p-${k}`] ||= PATTERN[k]()) : null);
 
 const KNITS = new Set(["sweater", "cardigan", "beanie", "scarf", "vest", "gloves", "shawl"]);
@@ -190,15 +185,16 @@ function fabricFor(item) {
   return { bump: "plain", scale: 0.8, rough: 0.88 };
 }
 
-/* Skin and lip colours that come out under the studio lights looking like the
-   swatch the user picked. */
+/* Skin tones that come out under the studio lights looking like the swatch the
+   user picked. */
 const SKIN = {
-  "#f1d3bd": ["#e3b496", "#c27a6c"],
-  "#e0b18f": ["#d09a72", "#b06654"],
-  "#c68b59": ["#b47a4b", "#99513f"],
-  "#8d5a3b": ["#875335", "#7a3f34"],
-  "#5b3a29": ["#5f3c29", "#6b3a33"],
+  "#f1d3bd": "#d09a7c",
+  "#e0b18f": "#c28460",
+  "#c68b59": "#b67a55",
+  "#8d5a3b": "#85523a",
+  "#5b3a29": "#5f3c29",
 };
+const HAIR = "#2a1d17";
 
 /* Which model stands in for each category -------------------------------- */
 
@@ -211,9 +207,10 @@ const MODEL = {
   scarf: "scarf", beanie: "beanie", cap: "cap", hat: "hat", gloves: "gloves",
 };
 const FALLBACK = { base: "tshirt", mid: "sweater", outer: "jacket", bottom: "trousers", footwear: "sneakers" };
-const FIT = { slim: -0.65, regular: 0, relaxed: 0.45, oversized: 1 };
+const FIT = { slim: -0.35, regular: 0, relaxed: 0.45, oversized: 1 };
 const LAYERS = ["base", "mid", "outer", "bottom", "footwear", "accessory"];
 
+// textures are shared and kept, so only shapes and materials are thrown away
 const dispose = (o) => o.traverse((m) => {
   m.geometry?.dispose();
   (Array.isArray(m.material) ? m.material : [m.material]).forEach((x) => x?.dispose());
@@ -251,7 +248,12 @@ export class Avatar {
     this.spin = new THREE.Group();
     this.scene.add(this.spin);
 
-    this.scene.add(new THREE.HemisphereLight("#dbe9f7", "#3a322c", 1.25));
+    const pm = new THREE.PMREMGenerator(r);
+    this.env = pm.fromScene(new RoomEnvironment(), 0.04);
+    pm.dispose();
+    this.scene.environment = this.env.texture;
+    this.scene.environmentIntensity = 0.42;
+    this.scene.add(new THREE.HemisphereLight("#dbe9f7", "#3a322c", 0.75));
     const key = new THREE.DirectionalLight("#fff3e6", 2.25);
     key.position.set(1.7, 3.1, 2.7);
     key.target.position.set(0, 0.9, 0);
@@ -378,15 +380,15 @@ export class Avatar {
       if (!look.base) names.push(["base", "under-top"]);
       if (!look.bottom && !dress) names.push(["bottom", "under-bottom"]);
       for (const l of LAYERS) if (look[l]) names.push([l, look[l]]);
-      const cover = { ...look, base: look.base || "under-top", bottom: look.bottom || (dress ? null : "under-bottom") };
+      const worn = names.map(([, n]) => n);
       const parts = await Promise.all(names.map(([, n]) => part(n)));
       if (run !== this.run || this.dead) return;
 
       const fem = shape.body === "feminine" ? 1 : 0;
       const natural = manifest.height[fem];
       const group = new THREE.Group();
-      parts.forEach((p, i) => group.add(this.mesh(p, names[i][0], wear[names[i][0]], cover, {
-        weights: [fem, slider(shape.shoulders), slider(shape.waist), slider(shape.hips)], skin, look,
+      parts.forEach((p, i) => group.add(this.mesh(p, names[i][0], wear[names[i][0]], worn, {
+        weights: [fem, slider(shape.shoulders), slider(shape.waist), slider(shape.hips)], skin, look, fem,
       })));
       group.scale.setScalar(shape.height / 100 / natural);
       if (this.group) { this.spin.remove(this.group); dispose(this.group); }
@@ -399,22 +401,20 @@ export class Avatar {
     }
   }
 
-  mesh(p, kind, item, cover, { weights, skin, look }) {
+  mesh(p, kind, item, worn, { weights, skin, look, fem }) {
     // garments bigger than their wearer's usual size hang looser; a scarf sits over the jacket
-    const fit = p.name === "scarf" ? (look.outer ? 2.3 : look.mid ? 0.6 : -0.7) : FIT[item?.fit] ?? 0;
+    const fit = p.name === "scarf" ? (look.outer ? 1.9 : look.mid ? 0.6 : -0.7) : FIT[item?.fit] ?? 0;
     // an oversized shirt mustn't burst through a slim jacket
-    const cap = { base: look.outer || look.mid ? 0.1 : 1, mid: look.outer ? 0.25 : 1, bottom: look.outer || ["kurta", "dress"].includes(look.base) ? 0.4 : 1 }[kind] ?? 1;
+    const cap = { base: look.outer || look.mid ? 0.1 : 1, mid: look.outer ? 0.2 : 1, bottom: look.outer || ["kurta", "dress"].includes(look.base) ? 0.3 : 1 }[kind] ?? 1;
     const w = [...weights, p.name === "scarf" ? fit : Math.min(fit, cap)];
     const pos = new Float32Array(p.base);
-    p.deltas.forEach(({ d, s }, c) => {
-      const k = w[c] * s;
-      if (k) for (let i = 0; i < pos.length; i++) pos[i] += d[i] * k;
+    p.deltas.forEach((delta, c) => {
+      const k = delta && w[c] * delta.s;
+      if (k) for (let i = 0; i < pos.length; i++) pos[i] += delta.d[i] * k;
     });
-    const hidden = hiddenTest(p.name, kind, cover);
     let index = p.index, groups = p.groups;
-    if (hidden) {
-      const h = new Uint8Array(p.n), b = p.base;
-      for (let i = 0; i < p.n; i++) h[i] = hidden(b[i * 3], b[i * 3 + 1], b[i * 3 + 2], p.arm[i]) ? 1 : 0;
+    const h = hiddenPoints(p, kind, worn, look);
+    if (h) {
       const out = [];
       groups = groups.map(([slot, from, count]) => {
         const at = out.length;
@@ -428,44 +428,45 @@ export class Avatar {
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    g.setAttribute("normal", new THREE.BufferAttribute(normals(pos, p.index, p.weld), 3));
     g.setAttribute("uv", new THREE.BufferAttribute(p.uv, 2));
-    g.setIndex(new THREE.BufferAttribute(p.index, 1));
-    g.computeVertexNormals(); // from the whole sheet, so trimmed edges keep their shading
-    if (kind === "bottom") tuck(g, p, cover);
+    g.setAttribute("uv1", new THREE.BufferAttribute(p.cloth, 2));
+    const shade = new Float32Array(p.n * 3);
+    for (let i = 0; i < p.n; i++) shade.fill(p.shade[i] / 255, i * 3, i * 3 + 3);
+    g.setAttribute("color", new THREE.BufferAttribute(shade, 3));
     g.setIndex(new THREE.BufferAttribute(index, 1));
     groups.forEach(([, from, count], i) => count && g.addGroup(from, count, i));
-    const mats = groups.map(([slot]) => this.material(kind, slot, item, skin));
-    if (kind === "skin") {
-      const [face, lips] = SKIN[skin] || [skin, skin];
-      const col = new Float32Array(p.n * 3), a = new THREE.Color(face), b = new THREE.Color(lips), t = new THREE.Color();
-      for (let i = 0; i < p.n; i++) { t.copy(a).lerp(b, p.tint[i] / 255); t.toArray(col, i * 3); }
-      g.setAttribute("color", new THREE.BufferAttribute(col, 3));
-    }
-    const mesh = new THREE.Mesh(g, mats);
+    const mesh = new THREE.Mesh(g, groups.map(([slot]) => this.material(kind, slot, item, skin, p.tex[slot], fem)));
     mesh.castShadow = mesh.receiveShadow = true;
     mesh.frustumCulled = false;
     return mesh;
   }
 
-  material(kind, slot, item, skin) {
-    const std = (o) => new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.85, ...o });
+  material(kind, slot, item, skin, tex, fem) {
+    const std = (o) => new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.85, vertexColors: true, ...o });
     if (kind === "skin") {
-      if (slot === 0) return std({ vertexColors: true, roughness: 0.58 });
-      if (slot === 4) return std({ color: "#1d1512", roughness: 0.9 });
-      return std({ color: { 1: "#eee9e4", 2: "#3b2415", 3: "#0c0908" }[slot], roughness: slot === 1 ? 0.3 : 0.18 });
+      if (slot === 0) return dyed(std({ color: SKIN[skin] || skin, roughness: 0.56, envMapIntensity: 0.8 }), tex, tex.d[fem], 255 / 170);
+      if (slot === 1) return std({ map: tex.d[0], roughness: 0.12, vertexColors: false });
+      return std({ map: tex.d[0], color: slot === 2 ? "#6b5a50" : "#fff", transparent: true, depthWrite: false, roughness: 0.9, vertexColors: false });
     }
-    if (kind === "hair") return std({ color: "#1f1512", roughness: 0.55 });
+    if (kind === "hair") return dyed(std({ color: HAIR, roughness: 0.5, alphaToCoverage: true, alphaTest: 0.25, vertexColors: false }), tex, tex.d[0], 255 / 190);
     if (!item) return std({ color: slot ? "#39414f" : "#454e5e", roughness: 0.9 });
     const colour = new THREE.Color(displayColour(item));
-    const fixed = { 2: "#e6e3dc", 3: "#17171a", 4: "#aab0b8", 5: "#d9cfbf" }[slot];
-    if (fixed) return std({ color: fixed, roughness: slot === 4 ? 0.35 : 0.7, metalness: slot === 4 ? 0.8 : 0 });
+    const fixed = { 2: "#e6e3dc", 3: "#1b1a1c", 4: "#aab0b8", 5: "#d9cfbf" }[slot];
+    if (fixed) return std({ color: fixed, roughness: slot === 4 ? 0.35 : 0.6, metalness: slot === 4 ? 0.8 : 0 });
     // pure black loses every fold, so lift it just enough to read as cloth
     const hsl = {};
     colour.getHSL(hsl);
     if (hsl.l < 0.012) colour.setHSL(hsl.h, hsl.s, 0.012);
-    if (slot === 1) colour.multiplyScalar(0.74);
+    if (slot === 1) colour.multiplyScalar(0.8);
     const f = fabricFor(item);
-    return std({ color: colour, roughness: f.rough, bumpMap: weave(f.bump), bumpScale: f.scale, map: slot === 0 ? pattern(item.pattern) : null });
+    const down = item.pattern === "striped" && !["tshirt", "sweater", "sweatshirt", "hoodie", "cardigan"].includes(MODEL[item.category]);
+    const mat = std({
+      color: colour, roughness: f.rough, bumpMap: weave(f.bump), bumpScale: f.scale,
+      map: slot === 0 && kind !== "footwear" ? pattern(down ? "pinstriped" : item.pattern) : null,
+      normalMap: tex?.n || null,
+    });
+    return tex ? dyed(mat, tex, tex.d[0], 255 / 190) : mat;
   }
 
   destroy() {
@@ -475,6 +476,7 @@ export class Avatar {
     this.ro.disconnect();
     this.renderer.domElement.removeEventListener("webglcontextlost", this.lost);
     dispose(this.scene);
+    this.env.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();
     this.renderer.domElement.remove();
