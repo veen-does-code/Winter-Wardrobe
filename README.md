@@ -15,9 +15,10 @@ Built for **Winter Hacks** (WeMakeDevs × AWS).
 - **Ask your stylist:** type a plain request, like "friend's wedding, need to look formal"
   or "three outfits with my blue jeans". You get up to three outfits with notes on how to
   wear them.
-- **3D dressing room:** each outfit is worn by a 3D figure with your build, height and skin
-  tone. Turn it round, and take layers off to see what's underneath.
-- **Mix and match:** build a look yourself, or press *Surprise me*. It warns you when pieces clash.
+- **3D dressing room:** each outfit is worn by a 3D figure with your body type, build, height
+  and skin tone. Drag to turn it, pinch to zoom, and take layers off to see what's underneath.
+- **Mix and match:** build a look one piece at a time, or press *Surprise me*. It shows how warm
+  the look is and warns you when pieces clash.
 - **Buy next:** what's missing for this plan and weather, with store searches sorted by rating.
 - **Accounts:** everyone gets a private wardrobe. Visitors can try the read-only demo.
 
@@ -28,6 +29,17 @@ good outfit for a 10 °C evening, and most fashion apps ignore temperature
 completely. Winter Wardrobe works from what you already own, checks the weather,
 and builds layered outfits (base → mid → outer) that are warm enough, match in
 colour, and suit the occasion, with a short reason for each pick.
+
+## How the 3D figure works
+
+One photo isn't enough to rebuild a garment in 3D, so each type of clothing has its own
+model, dyed with your item's colour and given its pattern and fit. It's a good preview of a
+look, but not an exact copy of the garment and not a sizing tool.
+
+The models follow the body shape you set, and each layer sits outside the one below it: a
+hood lies over a coat's collar, and hidden parts of inner layers are left out so nothing
+pokes through. Sarees and shawls use the closest model for now. Browsers without WebGL get
+a drawn figure instead. [tools/avatar](tools/avatar/README.md) explains how the models are made.
 
 ## The hard part
 
@@ -83,11 +95,14 @@ Working and live:
 - [x] AI stylist, Buy next, and Mix and match
 - [x] Accounts, with a public read-only demo
 - [x] Least-privilege IAM role for each Lambda
-- [x] 3D avatar you can turn, wearing a 3D version of each type of garment
+- [x] 3D figure in two body types that turns and zooms ([#41](https://github.com/veen-does-code/Winter-Wardrobe/issues/41): speed on phones still to be tested)
+- [x] 3D clothes with real collars, seams and creases, layered up to three deep
 
 Next:
 
 - [ ] Body shape and wear log saved to the account ([#40](https://github.com/veen-does-code/Winter-Wardrobe/issues/40))
+- [ ] Try before you buy: open a shop's product, get a size from its size chart, and see
+      what it goes with in your wardrobe (planned)
 
 ## Repository layout
 
