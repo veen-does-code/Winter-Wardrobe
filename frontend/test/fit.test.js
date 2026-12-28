@@ -21,6 +21,14 @@ test("body chart: the range you fall in", () => {
   assert.equal(pick({ chart: BODY, category: "shirt" }).best.size, "M");
   assert.equal(pick({ chart: { ...BODY, kind: "unknown" }, category: "shirt" }).kind, "body");
 });
+test("body sizes labelled as the garment's are still read as body sizes", () => {
+  const rows = [["XS", 91, 72], ["S", 96, 77], ["M", 101, 82], ["L", 106, 87], ["XL", 111, 92]].map(([size, chest, waist]) => ({ size, chest, waist }));
+  const o = { chart: { unit: "cm", kind: "garment", rows }, measures: { height: 174, chest: 97, waist: 76 }, category: "sweater" };
+  assert.equal(pick(o).best.size, "S");
+  assert.equal(pick({ ...o, chart: { ...o.chart, picked: true } }).kind, "garment"); // unless the shopper says otherwise
+  const straight = rows.map((r) => ({ ...r, waist: r.chest - 4 }));
+  assert.equal(pick({ ...o, chart: { ...o.chart, rows: straight } }).kind, "garment");
+});
 test("jeans go by the waist", () => {
   const chart = { kind: "body", unit: "in", rows: [28, 30, 32, 34].map((w) => ({ size: String(w), waist: w, hips: w + 6 })) };
   assert.equal(pick({ chart, category: "jeans" }).best.size, "32");

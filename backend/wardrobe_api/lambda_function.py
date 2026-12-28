@@ -412,7 +412,7 @@ Reply with JSON only:
   "chart": null if no size chart is visible, otherwise {{
     "unit": "cm" or "in",
     "kind": "body" if the numbers are the wearer's body, "garment" if they are the garment all the way round,
-            "flat" if the garment was measured lying flat (pit to pit, half chest), or "unknown" if the chart doesn't say,
+            "flat" if the garment was measured lying flat (pit to pit, half chest), or "unknown" if the chart doesn't say in words. Don't work it out from the numbers,
     "rows": [{{"size": "M", "chest": , "waist": , "hips": , "shoulder": , "length": }}]}}}}
 Copy the chart's numbers exactly, as a number or a range like "36-38". Use null for a column the chart
 doesn't have. Never guess or work out a number. Bust means chest; "to fit chest" means body.

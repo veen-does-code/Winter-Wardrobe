@@ -155,7 +155,7 @@ function Chart({ product, onChange }) {
         </div>
         <label className="field">
           <span>What the chart measures</span>
-          <select value={chart.kind} onChange={(e) => set({ kind: e.target.value })}>
+          <select value={chart.kind} onChange={(e) => set({ kind: e.target.value, picked: e.target.value !== "unknown" })}>
             {KINDS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
           </select>
         </label>
@@ -192,7 +192,7 @@ function headline(fit, size, prefer) {
   return prefer === "usual" ? `Take ${best.size}` : `Take ${best.size} for a ${prefer} fit`;
 }
 
-function Verdict({ fit, size, onSize, prefer, onPrefer, measures, mine, product }) {
+function Verdict({ fit, size, onSize, prefer, onPrefer, measures, mine, product, onKind }) {
   const shown = fit.sizes.find((s) => s.size === size) || fit.best;
   const tight = shown.areas.filter((a) => a.word === "tight").map((a) => a.area);
   const NAMES = { shoulder: "shoulders", chest: "chest", waist: "waist", hips: "hips" };
@@ -234,8 +234,16 @@ function Verdict({ fit, size, onSize, prefer, onPrefer, measures, mine, product 
           ))}
         </div>
       </div>
+      {!fit.flat && (
+        <p className="verdict__read">
+          {usedBody ? `Reading the chart as body sizes${fit.guessed ? ", because that's what the numbers look like" : ""}. `
+            : `Reading the chart as the garment's own measurements${fit.guessed ? ", because that's what the numbers look like" : ""}. `}
+          <button type="button" className="linkish" onClick={() => onKind(usedBody ? "garment" : "body")}>
+            {usedBody ? "They're the garment's" : "They're body sizes"}
+          </button>
+        </p>
+      )}
       <p className="verdict__sure">
-        {fit.guessed && (usedBody ? "The chart doesn't say what it measures; the numbers look like body sizes. " : "The chart doesn't say what it measures; the numbers look like the garment's own. ")}
         {fit.flat && "The chart was measured flat, so widths are doubled. "}
         {missing.length > 0 && `The chart lists ${list(missing)} too; add yours for a closer answer. `}
         A preview from the size chart, not a photo of the product. Stretch and cut vary, so check the shop's return policy.
@@ -282,7 +290,7 @@ export default function TryOnView({ demo, onSignIn }) {
   function merge(base, r) {
     const p = strip(r.product);
     return {
-      ...base, ...strip({ title: p.title, category: p.category, pattern: p.pattern, fit: p.fit, hex: p.colour?.hex }),
+      ...base, ...strip({ title: p.title, category: p.category, pattern: p.pattern, fit: p.fit, hex: p.colour?.hex, colour: p.colour?.name }),
       chart: r.chart || base.chart, photo: r.photo || base.photo || null,
     };
   }
@@ -295,7 +303,7 @@ export default function TryOnView({ demo, onSignIn }) {
     const category = found.category && found.category !== "other" ? found.category : null;
     const next = {
       url: found.url, store: found.store, title: found.title || `Something from ${found.store}`, category: category || (found.category === "other" ? "other" : "tshirt"),
-      hex: found.colour?.hex || "#8b8f95", pattern: found.pattern, fit: found.fit, chart: null, photo: null,
+      hex: found.colour?.hex || "#8b8f95", colour: found.colour?.name || null, pattern: found.pattern, fit: found.fit, chart: null, photo: null,
     };
     change(next);
     setSize(null); setWithIds({}); setLink(""); setEditing(!category); setChartOpen(true);
@@ -380,7 +388,7 @@ export default function TryOnView({ demo, onSignIn }) {
     ...(shown && { drape: figure.drape }), ...(map && shown && { fitMap: figure.fitMap }),
   };
   const worn = piece ? [piece, ...others] : others;
-  const what = `${colourName({ category: product.category, colors: [{ hex: product.hex }] })} ${categoryName(product.category).toLowerCase()}`;
+  const what = `${product.colour || colourName({ category: product.category, colors: [{ hex: product.hex }] })} ${categoryName(product.category).toLowerCase()}`;
 
   return (
     <div className={`try ${dragging ? "is-dragging" : ""}`}
@@ -434,7 +442,7 @@ export default function TryOnView({ demo, onSignIn }) {
                 <select value={product.fit || "regular"} onChange={(e) => patch({ fit: e.target.value })}>{FITS.map((f) => <option key={f} value={f}>{categoryName(f)}</option>)}</select></label>
               <label className="field"><span>Pattern</span>
                 <select value={product.pattern || "solid"} onChange={(e) => patch({ pattern: e.target.value })}>{PATTERNS.map((f) => <option key={f} value={f}>{categoryName(f)}</option>)}</select></label>
-              <label className="field"><span>Colour</span><input type="color" value={product.hex} onChange={(e) => patch({ hex: e.target.value })} /></label>
+              <label className="field"><span>Colour</span><input type="color" value={product.hex} onChange={(e) => patch({ hex: e.target.value, colour: null })} /></label>
             </div>
           )}
           {fits ? <AvatarStage items={worn} shape={shape} animateKey={product.title} />
@@ -452,7 +460,8 @@ export default function TryOnView({ demo, onSignIn }) {
         </div>
         <div className="try__side">
           {fit?.best && (
-            <Verdict fit={fit} size={shown.size} onSize={setSize} prefer={prefer} onPrefer={(v) => { setPrefer(v); setSize(null); }} measures={measures} mine={mine} product={product} />
+            <Verdict fit={fit} size={shown.size} onSize={setSize} prefer={prefer} onPrefer={(v) => { setPrefer(v); setSize(null); }} measures={measures} mine={mine} product={product}
+              onKind={(kind) => { patch({ chart: { ...product.chart, kind, picked: true } }); setSize(null); }} />
           )}
           {fits && (
             <details className="detail try__chart" open={chartOpen} onToggle={(e) => setChartOpen(e.currentTarget.open)}>
