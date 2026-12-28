@@ -11,28 +11,10 @@ const EXAMPLES = [
   "Weekend trek, mostly outdoors",
 ];
 import AvatarStage from "./AvatarStage.jsx";
-import { BUILDS, DEFAULT_SHAPE, SKIN_TONES } from "./Figure.jsx";
+import { BUILDS, SKIN_TONES } from "./Figure.jsx";
 import Garment from "./Garment.jsx";
 import { displayColour } from "../colour.js";
-import { storageKey } from "../auth.js";
-
-const PREFS_KEY = "winter-wardrobe-prefs";
-
-function loadPrefs() {
-  try {
-    return JSON.parse(localStorage.getItem(storageKey(PREFS_KEY))) || {};
-  } catch {
-    return {};
-  }
-}
-
-function savePrefs(p) {
-  try {
-    localStorage.setItem(storageKey(PREFS_KEY), JSON.stringify(p));
-  } catch {
-    /* storage unavailable */
-  }
-}
+import { loadPrefs, savePrefs, saveProfile, useProfile } from "../profile.js";
 
 function WarmthMeter({ warmth, target }) {
   const max = Math.max(target + 4, warmth + 1, 8);
@@ -101,7 +83,7 @@ function ShapePanel({ shape, onChange }) {
   return (
     <div className="shape">
       <h2 className="shape__title">Your shape</h2>
-      <p className="muted shape__hint">Outfits are shown on a figure like you. Saved in this browser.</p>
+      <p className="muted shape__hint">Outfits are shown on a figure like you. For a closer match, <a href="#try">use your measurements</a>.</p>
       <div className="seg" role="group" aria-label="Body type">
         {["masculine", "feminine"].map((b) => (
           <button key={b} type="button" aria-pressed={(shape.body || "masculine") === b} onClick={() => set({ body: b })}>
@@ -117,7 +99,7 @@ function ShapePanel({ shape, onChange }) {
           </button>
         ))}
       </div>
-      {slider("height", "Height", 150, 195, (v) => `${v} cm`)}
+      {slider("height", "Height", 140, 205, (v) => `${v} cm`)}
       {slider("shoulders", "Shoulders", 0, 100, word)}
       {slider("waist", "Waist", 0, 100, word)}
       {slider("hips", "Hips", 0, 100, word)}
@@ -228,7 +210,7 @@ export default function OutfitsView() {
   const [city, setCity] = useState(saved.city || "Delhi");
   const [describe, setDescribe] = useState(saved.describe || "Dinner with friends, smart casual");
   const [undertone, setUndertone] = useState(saved.undertone || "");
-  const [shape, setShape] = useState({ ...DEFAULT_SHAPE, ...(saved.shape || {}) });
+  const { shape } = useProfile();
   const [useLive, setUseLive] = useState(true);
   const [tempC, setTempC] = useState(6);
   const [result, setResult] = useState(null);
@@ -240,7 +222,7 @@ export default function OutfitsView() {
     e?.preventDefault();
     setBusy(true);
     setError("");
-    savePrefs({ city, describe, undertone, shape });
+    savePrefs({ city, describe, undertone });
     try {
       const [res, items] = await Promise.all([
         getOutfits({ city, describe, undertone, tempC: useLive ? null : tempC }),
@@ -256,11 +238,6 @@ export default function OutfitsView() {
   }
 
   useEffect(() => { run(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-
-  function changeShape(next) {
-    setShape(next);
-    savePrefs({ city, describe, undertone, shape: next });
-  }
 
   const w = result?.weather;
   return (
@@ -346,7 +323,7 @@ export default function OutfitsView() {
       )}
 
       {result?.outfits?.length > 0 && (
-        <DressingRoom result={result} photos={photos} shape={shape} onShape={changeShape} />
+        <DressingRoom result={result} photos={photos} shape={shape} onShape={(next) => saveProfile({ shape: next })} />
       )}
 
       <BuyNext gaps={result?.gaps} ai={result?.ai} />

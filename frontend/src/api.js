@@ -64,12 +64,7 @@ export async function copyDemo() {
 // or [] (add the whole photo as one item).
 export async function detectPieces(blob) {
   if (usingSampleData) return [];
-  const image = await new Promise((resolve, reject) => {
-    const r = new FileReader();
-    r.onload = () => resolve(String(r.result).split(",")[1]);
-    r.onerror = reject;
-    r.readAsDataURL(blob);
-  });
+  const image = await base64(blob);
   const body = await call("/detect", {}, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -153,6 +148,8 @@ export function markWorn(itemIds) {
   } catch {
     /* storage unavailable */
   }
+  // the account's copy; the browser's still works if this fails
+  if (currentUser() && !usingSampleData) putProfile({ worn: { [today()]: itemIds, ...log } }).catch(() => {});
 }
 
 export function wornToday() {
@@ -164,6 +161,43 @@ function lastWorn() {
   const log = wearLog();
   const day = Object.keys(log).filter((d) => d < today()).sort().pop();
   return day ? log[day] : [];
+}
+
+/** Merges days logged on another device into this browser's log. */
+export function mergeWorn(other) {
+  const log = { ...other, ...wearLog() };
+  const days = Object.keys(log).sort().slice(-14);
+  try {
+    localStorage.setItem(storageKey(WORN_KEY), JSON.stringify(Object.fromEntries(days.map((d) => [d, log[d]]))));
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+// The person's shape, measurements and wear log, kept with their account.
+export const getProfile = async () => (await call("/profile")).profile || {};
+export const putProfile = (part) => call("/profile", {}, {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(part),
+});
+
+const base64 = (blob) => new Promise((resolve, reject) => {
+  const r = new FileReader();
+  r.onload = () => resolve(String(r.result).split(",")[1]);
+  r.onerror = reject;
+  r.readAsDataURL(blob);
+});
+
+// Reads a product and its size chart from screenshots, or from the page of a
+// shop that allows it. Returns {product, chart, photo, note}.
+export async function readProduct({ url, blobs = [] }) {
+  const images = await Promise.all(blobs.map(async (b) => ({ image: await base64(b), contentType: b.type })));
+  return call("/try-on", {}, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ url, images }),
+  });
 }
 
 export async function getOutfits({ city, describe, undertone, tempC }) {

@@ -1,9 +1,11 @@
 # Winter Wardrobe web app
 
-React + Vite, with three views:
+React + Vite, with four views:
 
 - **Tonight's outfits:** ask the stylist, see three outfits on the figure, and what to buy next.
 - **Mix and match:** try pieces on the figure yourself.
+- **Try before you buy:** a product link and its size chart become a size and a fit on the figure.
+  `src/fit.js` holds the sizing rules, `src/product.js` reads links. `npm test` checks both.
 - **My wardrobe:** add photos, and edit or remove clothes. Visitors see the read-only demo wardrobe here.
 
 ## Run locally

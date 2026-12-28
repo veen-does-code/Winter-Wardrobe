@@ -19,6 +19,9 @@ Built for **Winter Hacks** (WeMakeDevs × AWS).
   and skin tone. Drag to turn it, pinch to zoom, and take layers off to see what's underneath.
 - **Mix and match:** build a look one piece at a time, or press *Surprise me*. It shows how warm
   the look is and warns you when pieces clash.
+- **Try before you buy:** paste a product link and add its size chart. You see it on a figure
+  built from your measurements, get the size to take, and see where it's tight or loose and
+  what it goes with in your wardrobe.
 - **Buy next:** what's missing for this plan and weather, with store searches sorted by rating.
 - **Accounts:** everyone gets a private wardrobe. Visitors can try the read-only demo.
 
@@ -96,13 +99,13 @@ Working and live:
 - [x] Accounts, with a public read-only demo
 - [x] Least-privilege IAM role for each Lambda
 - [x] 3D figure in two body types that turns and zooms ([#41](https://github.com/veen-does-code/Winter-Wardrobe/issues/41): speed on phones still to be tested)
+- [x] Try before you buy, with a figure made from your measurements
+- [x] Body shape, measurements and wear log saved to the account
 - [x] 3D clothes with real collars, seams and creases, layered up to three deep
 
 Next:
 
-- [ ] Body shape and wear log saved to the account ([#40](https://github.com/veen-does-code/Winter-Wardrobe/issues/40))
-- [ ] Try before you buy: open a shop's product, get a size from its size chart, and see
-      what it goes with in your wardrobe (planned)
+- [ ] Check the size advice against real clothes that are known to fit
 
 ## Repository layout
 
@@ -110,7 +113,8 @@ Next:
 backend/
   tag_item/          Lambda: S3 photo → Rekognition + Gemini → DynamoDB
   get_outfits/       Lambda: wardrobe + weather → three styled outfits
-  wardrobe_api/      Lambda: find pieces, upload URLs, list, edit, delete, copy the demo
+  wardrobe_api/      Lambda: find pieces, upload URLs, list, edit, delete, copy the demo,
+                     read size charts, save the profile
 frontend/            React web app (see frontend/README.md)
 tools/avatar/        Builds the 3D figure and clothes
 docs/
