@@ -28,6 +28,7 @@ MH_DATA=/path/to/makehuman/makehuman/data ART_DATA=/path/to/package/assets \
 | `shop.py` | Which model becomes which garment, and how it's altered |
 | `knit.py` | Sweaters, sweatshirts, hoodies, cardigans, vests, fleeces |
 | `cloth.py`, `garments.py` | Mesh tools, and the accessories |
+| `measure.py` | Writes `frontend/src/figure.js`, which turns body measurements into shape settings. Rerun it if the body changes |
 | `export.py` | Textures, soft shading, and the files `src/avatar3d.js` reads |
 
 `export.py` also ray-traces which parts of each layer can't be seen under every

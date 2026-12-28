@@ -13,7 +13,7 @@ export default function AvatarStage({ items, shape, hidden = NONE, animateKey })
   const [state, setState] = useState("loading"); // loading, ready, drawn
 
   const worn = useMemo(() => items.filter((i) => !hidden.has(i.itemId)), [items, hidden]);
-  const key = JSON.stringify([shape, worn.map((i) => [i.itemId, i.category, i.fit, i.pattern, i.material, i.colors?.[0]?.hex])]);
+  const key = JSON.stringify([shape, worn.map((i) => [i.itemId, i.category, i.fit, i.pattern, i.material, i.colors?.[0]?.hex, i.drape, i.fitMap])]);
   latest.current = {
     items: worn, shape,
     skin: SKIN_TONES[shape.skin] || SKIN_TONES[2],

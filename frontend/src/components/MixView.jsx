@@ -4,10 +4,9 @@ import { useEffect, useMemo, useState } from "react";
 import { listItems } from "../api.js";
 import { LAYER_NAMES, categoryName } from "../labels.js";
 import AvatarStage from "./AvatarStage.jsx";
-import { DEFAULT_SHAPE } from "./Figure.jsx";
 import Garment from "./Garment.jsx";
 import { colourName } from "../colour.js";
-import { storageKey } from "../auth.js";
+import { useProfile } from "../profile.js";
 
 const LEFT = ["outer", "mid", "base"];
 const RIGHT = ["bottom", "footwear", "accessory"];
@@ -15,15 +14,6 @@ const TAILORED = new Set(["blazer", "suit"]);
 const SPORTY = new Set(["hoodie", "sweatshirt"]);
 const CASUAL_ACC = new Set(["beanie", "cap"]);
 const LEVEL = { casual: 0, smart: 1, ethnic: 1, formal: 2 };
-
-function shapeFromPrefs() {
-  try {
-    const p = JSON.parse(localStorage.getItem(storageKey("winter-wardrobe-prefs"))) || {};
-    return { ...DEFAULT_SHAPE, ...(p.shape || {}) };
-  } catch {
-    return DEFAULT_SHAPE;
-  }
-}
 
 // What's wrong with a look, if anything (same spirit as the outfit engine).
 function check(picked) {
@@ -90,7 +80,7 @@ export default function MixView() {
   const [error, setError] = useState("");
   const [look, setLook] = useState({});
   const [deal, setDeal] = useState(0);
-  const shape = useMemo(shapeFromPrefs, []);
+  const { shape } = useProfile();
 
   useEffect(() => {
     listItems().then(setItems).catch((e) => setError(`Couldn't load your wardrobe: ${e.message}`));

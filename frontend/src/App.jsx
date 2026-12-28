@@ -6,15 +6,18 @@ import Backdrop from "./components/Backdrop.jsx";
 import OutfitsView from "./components/OutfitsView.jsx";
 import WardrobeView from "./components/WardrobeView.jsx";
 import MixView from "./components/MixView.jsx";
+import TryOnView from "./components/TryOnView.jsx";
+import { syncProfile } from "./profile.js";
 
 const tabsFor = (demo) => [
   ["outfits", "Tonight's outfits"],
   ["mix", "Mix and match"],
+  ["try", "Try it on"],
   ["wardrobe", demo ? "Demo wardrobe" : "My wardrobe"],
 ];
 
 const tabFromHash = () =>
-  ["#wardrobe", "#mix"].includes(window.location.hash) ? window.location.hash.slice(1) : "outfits";
+  ["#wardrobe", "#mix", "#try"].includes(window.location.hash) ? window.location.hash.slice(1) : "outfits";
 
 function Account({ email }) {
   const ref = useRef(null);
@@ -52,6 +55,7 @@ export default function App() {
   }, []);
   // signing in or out swaps the whole wardrobe, so start each view afresh
   const who = session?.sub || "demo";
+  useEffect(() => { syncProfile(); }, [who]);
   const setTab = (id) => {
     setTabState(id);
     window.history.replaceState(null, "", id === "outfits" ? "#" : `#${id}`);
@@ -101,6 +105,7 @@ export default function App() {
         )}
         {tab === "outfits" && <OutfitsView key={who} />}
         {tab === "mix" && <MixView key={who} />}
+        {tab === "try" && <TryOnView key={who} demo={demo} onSignIn={() => setAuth("signin")} />}
         {tab === "wardrobe" && <WardrobeView key={who} demo={demo} />}
       </main>
       <footer className="footer">

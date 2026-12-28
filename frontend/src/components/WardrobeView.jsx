@@ -4,10 +4,9 @@ import {
   CATALOGUE, FITS, FORMALITIES, LAYER_NAMES, LAYER_ORDER, PATTERNS, categoryName,
 } from "../labels.js";
 import { cutOut, warmUp } from "../cutout.js";
+import { ACCEPTED, canvasOf, loadPhoto, scaled, toBlob } from "../photo.js";
 import Garment from "./Garment.jsx";
 import { displayColour, colourName } from "../colour.js";
-
-const ACCEPTED = ["image/jpeg", "image/png", "image/webp"];
 
 function Warmth({ value }) {
   return (
@@ -35,34 +34,8 @@ function Palette({ items }) {
   );
 }
 
-const MAX_SIDE = 1600;   // photos are scaled down to this before anything else
 const DETECT_SIDE = 1024; // what the detector sees
 const ITEM_SIDE = 1000;   // longest side of each saved piece
-
-function canvasOf(w, h) {
-  const c = document.createElement("canvas");
-  c.width = Math.max(1, Math.round(w));
-  c.height = Math.max(1, Math.round(h));
-  return c;
-}
-
-function scaled(source, maxSide) {
-  const s = Math.min(1, maxSide / Math.max(source.width, source.height));
-  const c = canvasOf(source.width * s, source.height * s);
-  const ctx = c.getContext("2d");
-  ctx.imageSmoothingQuality = "high";
-  ctx.drawImage(source, 0, 0, c.width, c.height);
-  return c;
-}
-
-const toBlob = (canvas, type, q) => new Promise((r) => canvas.toBlob(r, type, q));
-
-async function loadPhoto(file) {
-  const bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
-  const canvas = scaled(bmp, MAX_SIDE);
-  bmp.close?.();
-  return canvas;
-}
 
 // Crop one piece out of the photo, with a little margin so edges aren't cut.
 function crop(canvas, box) {

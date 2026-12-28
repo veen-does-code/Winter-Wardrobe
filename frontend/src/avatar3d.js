@@ -225,7 +225,35 @@ export function webglAvailable() {
   }
 }
 
-const slider = (v) => Math.max(-1, Math.min(1, ((v ?? 50) - 50) / 50));
+// sliders stay within -1 to 1; a figure made from measurements can go past them
+const slider = (v) => Math.max(-2, Math.min(3, ((v ?? 50) - 50) / 50));
+
+// Fit view: how a garment sits at each height on the body, tight to loose
+const TONES = [[-1, "#e5533d"], [-0.45, "#f0a24e"], [0, "#58c98f"], [0.5, "#5aa7ee"], [1, "#8c78ee"]].map(([v, c]) => [v, new THREE.Color(c)]);
+const LEVELS = [["shoulder", 1.42], ["chest", 1.29], ["waist", 1.075], ["hips", 0.87]];
+const UNKNOWN = new THREE.Color("#98a3b0");
+function toneAt(v, out) {
+  const i = Math.max(0, TONES.findIndex(([t], k) => k === TONES.length - 2 || v <= TONES[k + 1][0]));
+  const [a, ca] = TONES[i], [b, cb] = TONES[i + 1];
+  return out.copy(ca).lerp(cb, Math.max(0, Math.min(1, (v - a) / (b - a))));
+}
+function paintFit(p, shade, map) {
+  const known = LEVELS.filter(([k]) => map[k] !== undefined);
+  if (!known.length) return;
+  const c = new THREE.Color();
+  for (let i = 0; i < p.n; i++) {
+    const x = Math.abs(p.base[i * 3]), y = p.base[i * 3 + 1];
+    let a = known.findIndex(([, h]) => y >= h);
+    if (a < 0) a = known.length;
+    const hi = known[a - 1] || known[0], lo = known[a] || known[known.length - 1];
+    const t = hi === lo ? 0 : THREE.MathUtils.smoothstep((hi[1] - y) / (hi[1] - lo[1]), 0.25, 0.75);
+    toneAt(map[hi[0]] + (map[lo[0]] - map[hi[0]]) * t, c);
+    // sleeves, legs and long hems aren't in a size chart, so they stay grey
+    const away = Math.max(THREE.MathUtils.smoothstep(x, 0.2, 0.24), THREE.MathUtils.smoothstep(lo[1] - y, 0.1, 0.2));
+    c.lerp(UNKNOWN, away);
+    shade[i * 3] *= c.r; shade[i * 3 + 1] *= c.g; shade[i * 3 + 2] *= c.b;
+  }
+}
 
 export class Avatar {
   constructor(host, { onReady, onError } = {}) {
@@ -409,9 +437,9 @@ export class Avatar {
 
   mesh(p, kind, item, worn, { weights, skin, look, fem }) {
     // garments bigger than their wearer's usual size hang looser; a scarf sits over the jacket
-    const fit = p.name === "scarf" ? (look.outer ? 1.9 : look.mid ? 0.6 : -0.7) : FIT[item?.fit] ?? 0;
+    const fit = p.name === "scarf" ? (look.outer ? 1.9 : look.mid ? 0.6 : -0.7) : item?.drape ?? FIT[item?.fit] ?? 0;
     // an oversized shirt mustn't burst through a slim jacket
-    const cap = { base: look.outer || look.mid ? 0.1 : 1, mid: look.outer ? 0.2 : 1, bottom: look.outer || ["kurta", "dress"].includes(look.base) ? 0.3 : 1 }[kind] ?? 1;
+    const cap = { base: look.outer || look.mid ? 0.1 : 2.2, mid: look.outer ? 0.2 : 2.2, outer: 2.2, bottom: look.outer || ["kurta", "dress"].includes(look.base) ? 0.3 : 1 }[kind] ?? 1;
     // a jacket presses the layers under it flat
     const press = look.outer ? { base: 0.25, mid: 0.6 }[kind] || 0 : look.mid && kind === "base" ? 0.2 : 0;
     const w = [...weights, p.name === "scarf" ? fit : Math.min(fit, cap) - press];
@@ -441,6 +469,7 @@ export class Avatar {
     g.setAttribute("uv1", new THREE.BufferAttribute(p.cloth, 2));
     const shade = new Float32Array(p.n * 3);
     for (let i = 0; i < p.n; i++) shade.fill(p.shade[i] / 255, i * 3, i * 3 + 3);
+    if (item?.fitMap) paintFit(p, shade, item.fitMap);
     g.setAttribute("color", new THREE.BufferAttribute(shade, 3));
     g.setIndex(new THREE.BufferAttribute(index, 1));
     groups.forEach(([, from, count], i) => count && g.addGroup(from, count, i));
@@ -459,6 +488,7 @@ export class Avatar {
     }
     if (kind === "hair") return dyed(std({ color: HAIR, roughness: 0.5, alphaToCoverage: true, alphaTest: 0.25, vertexColors: false }), tex, tex.d[0], 255 / 190);
     if (!item) return std({ color: slot ? "#39414f" : "#454e5e", roughness: 0.9 });
+    if (item.fitMap) return std({ color: "#a8a8a8", roughness: 1, envMapIntensity: 0.6, normalMap: tex?.n || null });
     const colour = new THREE.Color(displayColour(item));
     const fixed = { 2: "#e6e3dc", 3: "#1b1a1c", 4: "#aab0b8", 5: "#d9cfbf" }[slot];
     if (fixed) return std({ color: fixed, roughness: slot === 4 ? 0.35 : 0.6, metalness: slot === 4 ? 0.8 : 0 });

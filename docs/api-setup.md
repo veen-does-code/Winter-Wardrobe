@@ -10,6 +10,9 @@ The web app talks to one **API Gateway HTTP API** with these routes. Sign-in and
 | `POST /detect` | `wardrobeApi` | Finds each clothing piece in a photo (Gemini boxes) |
 | `PATCH /items/{itemId}` | `wardrobeApi` | Saves the user's corrections to an item |
 | `DELETE /items/{itemId}` | `wardrobeApi` | Deletes the item and its photo |
+| `POST /try-on` | `wardrobeApi` | Reads a product and its size chart from screenshots, or from a shop page that allows it |
+| `GET /profile` | `wardrobeApi` | The user's body shape, measurements and wear log |
+| `POST /profile` | `wardrobeApi` | Saves them |
 | `GET /outfits` | `getOutfits` | Top 3 outfits for the weather and occasion |
 
 The wardrobe comes from the signed-in user's token. The `/demo/…` routes need no sign-in and only read the demo wardrobe.
@@ -38,6 +41,7 @@ paste `backend/wardrobe_api/s3-cors.json` → Save.
    - `POST /detect` → wardrobeApi
    - `PATCH /items/{itemId}` → wardrobeApi
    - `DELETE /items/{itemId}` → wardrobeApi
+   - `POST /try-on`, `GET /profile`, `POST /profile` → wardrobeApi
    - `GET /outfits` → getOutfits
 4. **Stage:** `$default` with auto-deploy on.
 5. Create, then open **CORS** in the left menu → Configure:
@@ -52,10 +56,21 @@ paste `backend/wardrobe_api/s3-cors.json` → Save.
 Open `<invoke URL>/demo/items`: you should see the test wardrobe as JSON.
 Open `<invoke URL>/demo/outfits?city=Delhi&occasion=casual`: three outfits.
 
-## wardrobeApi settings for /detect
+## wardrobeApi settings for /detect and /try-on
 
 - Environment variables: `GEMINI_API_KEY`, `GEMINI_MODEL` (e.g. `gemini-3.5-flash-lite`), `GEMINI_TIMEOUT` = `20`.
   Without a key, `/detect` returns no pieces and the site adds each photo as one item.
 - Configuration → General → **Timeout: 30 seconds** (the detector can take 5–15 s;
   API Gateway's own limit is 30 s).
 - IAM: `dynamodb:UpdateItem` is needed for editing (see `docs/iam/wardrobeApi-policy.json`).
+
+## Try before you buy
+
+- `/try-on` and `/profile` use the same key, role and timeout as above. Attach the `cognito`
+  authorizer to all three routes: they're for signed-in users only.
+- Optional: `TRY_ON_DAILY_LIMIT` = products one person can have read per day (default 40).
+- The API never opens pages on Amazon, Myntra, Flipkart, Ajio, Nykaa, Meesho or Tata CLiQ.
+  The site takes the product's type, colour and cut from the words in the link, and the
+  sizes from a screenshot the shopper adds. Other shops are read only if their `robots.txt` allows it.
+- The profile is stored in `WardrobeItems` under `userId = profile#<user>`, and the daily count
+  under `usage#<user>`, so neither shows up among the clothes.
