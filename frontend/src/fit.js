@@ -101,6 +101,15 @@ export function normaliseChart(chart) {
   return { rows, kind, flat };
 }
 
+/** People are much narrower at the waist than the chest; a sweater or T-shirt
+    isn't. So a big drop between the two means the chart is the wearer's body,
+    whatever it was labelled. Dresses really are shaped that way. */
+export function shapedLikeBody(rows, category) {
+  if (!TOPS.has(category) || category === "dress") return false;
+  const drops = rows.filter((r) => r.chest && r.waist).map((r) => mid(r.chest) - mid(r.waist));
+  return drops.length > 0 && median(drops) >= 13;
+}
+
 /** Shops rarely say whether a chart is the body's or the garment's. If the
     middle sizes barely clear a typical body the size is made for, it's the body. */
 export function guessKind(rows, category) {
@@ -139,7 +148,9 @@ function area(f, row, body, kind, category, cut) {
     `prefer`: "closer", "usual" or "looser". */
 export function recommend({ chart, measures, category, cut = "regular", prefer = "usual" }) {
   const { rows, kind: said, flat } = normaliseChart(chart);
-  const kind = said === "unknown" ? guessKind(rows, category) : said;
+  // what the shopper says about the chart always wins
+  const bodyLike = !chart.picked && !flat && said !== "body" && shapedLikeBody(rows, category);
+  const kind = bodyLike ? "body" : said === "unknown" ? guessKind(rows, category) : said;
   const used = kind === "unknown" ? "body" : kind;
   const nudge = { closer: -3, usual: 0, looser: 5 }[prefer] || 0;
   const W = WEIGHT[BOTTOMS.has(category) ? "bottom" : "top"];
@@ -162,7 +173,7 @@ export function recommend({ chart, measures, category, cut = "regular", prefer =
   const next = [...sizes].sort((a, b) => a.score - b.score)[1];
   const close = next && next.score - best.score < 1.2 && !next.areas.some((a) => a.word === "tight") ? next.size : null;
   const sure = kind === "unknown" || !key ? "rough" : said === "unknown" || best.areas.length < 2 ? "fair" : "good";
-  return { sizes, best, kind, flat, verdict, tight, close, sure, guessed: said === "unknown" };
+  return { sizes, best, kind, flat, verdict, tight, close, sure, guessed: said === "unknown" || bodyLike };
 }
 
 /** Extra room to draw on the 3D garment, and the colour map for the fit view. */

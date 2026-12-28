@@ -2326,6 +2326,11 @@ select {
   color: var(--soft);
 }
 
+.verdict__read {
+  margin: 1rem 0 0;
+  font-size: 0.92rem;
+}
+
 .verdict__sure {
   margin: 1rem 0 0;
   font-size: 0.86rem;
